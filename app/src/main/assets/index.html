@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sure Shot Paper</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --txt:#e8eaed; --mut:#9aa0aa; --up:#22c55e; --dn:#ef4444; --acc:#3b82f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 system-ui, -apple-system, Roboto, sans-serif; padding-bottom:70px; }
+  header { padding:14px 16px 6px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:18px; margin:0; }
+  header small { color:var(--mut); }
+  .wrap { padding:8px 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .big { font-size:24px; font-weight:700; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .mut { color:var(--mut); font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .grid div { background:#11141a; border-radius:8px; padding:6px 8px; }
+  .grid b { display:block; font-size:15px; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:20px; background:#232833; color:var(--mut); }
+  .bars { display:flex; align-items:flex-end; gap:2px; height:46px; margin-top:10px; }
+  .bars span { flex:1; min-width:3px; border-radius:2px 2px 0 0; }
+  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#12151b; border-top:1px solid var(--line); }
+  nav button { flex:1; background:none; border:0; color:var(--mut); padding:14px 0; font-size:14px; }
+  nav button.on { color:var(--txt); font-weight:600; border-top:2px solid var(--acc); }
+  .item { padding:10px 0; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:0; }
+  label { display:block; margin:10px 0 4px; color:var(--mut); font-size:13px; }
+  input, select, textarea { width:100%; background:#11141a; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:15px; }
+  textarea { font-family:monospace; font-size:12px; min-height:150px; }
+  .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 14px; font-size:15px; width:100%; margin-top:12px; }
+  .sw { display:flex; justify-content:space-between; align-items:center; padding:8px 0; }
+  .sw input { width:auto; transform:scale(1.3); }
+  .err { color:var(--dn); padding:10px 0; }
+  .chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
+  .chips button { background:#1d212a; color:var(--mut); border:1px solid var(--line); border-radius:20px; padding:6px 12px; white-space:nowrap; }
+  .chips button.on { color:#fff; border-color:var(--acc); }
+</style>
+</head>
+<body>
+<header><h1>Sure Shot Paper</h1><small id="upd"></small></header>
+<div class="wrap" id="view"></div>
+<nav>
+  <button data-t="sum" class="on">Summary</button>
+  <button data-t="trades">Trades</button>
+  <button data-t="sig">Signals</button>
+  <button data-t="set">Settings</button>
+</nav>
+<script>
+const $ = s => document.querySelector(s);
+const V = $('#view');
+let tab = 'sum', ruleFilter = '', cache = {};
+const cfg = () => ({ url: (localStorage.getItem('srv') || '').replace(/\/$/, ''), key: localStorage.getItem('apikey') || '' });
+const rs = n => (n < 0 ? '-₹' : '₹') + Math.abs(Math.round(n || 0)).toLocaleString('en-IN');
+const cls = n => (n > 0 ? 'up' : n < 0 ? 'dn' : '');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const t = iso => { if (!iso) return ''; const d = new Date(iso + 'Z'); return d.toLocaleString('en-IN', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}); };
+
+async function api(path, method = 'GET', body = null) {
+  const c = cfg();
+  if (!c.url || !c.key) throw new Error('Set server and key in Settings');
+  let r;
+  if (window.Native) {
+    r = JSON.parse(Native.http(method, c.url + path, c.key, body ? JSON.stringify(body) : ''));
+  } else {
+    const res = await fetch(c.url + path, { method, headers: { 'X-Key': c.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    r = { code: res.status, body: await res.text() };
+  }
+  if (r.code === 0) throw new Error('Cannot reach server: ' + r.body);
+  if (r.code === 401) throw new Error('Wrong key');
+  const j = JSON.parse(r.body || '{}');
+  if (r.code >= 400) throw new Error(j.error || ('Error ' + r.code));
+  return j;
+}
+
+function ruleText(p) {
+  const a = [`SL ${p.sl}%`];
+  if (p.tstop) a.push(`exit if not +${p.tstop[1]}% in ${p.tstop[0]}m`);
+  if (p.be != null) a.push(`cost SL at +${p.be}%`);
+  if (p.tg) a.push(`trail ${p.tg}% once +${p.ts}%`);
+  if (p.tgt) a.push(`book +${p.tgt}%`);
+  return a.join(' · ');
+}
+
+async function renderSum() {
+  const s = await api('/summary');
+  let h = '';
+  const sg = s.signals || {};
+  h += `<div class="card"><div class="row"><b>Signals</b><span class="mut">capital per rule ${rs(s.capital)}</span></div>
+        <div class="grid"><div><span class="mut">Filled</span><b>${sg.FILLED || 0}</b></div>
+        <div><span class="mut">Missed</span><b>${sg.MISSED || 0}</b></div>
+        <div><span class="mut">Skipped</span><b>${(sg.SKIPPED || 0) + (sg.CANCELLED || 0)}</b></div></div></div>`;
+  const best = Math.max(...s.rules.map(r => r.net));
+  for (const r of s.rules) {
+    const days = Object.entries(r.by_day).slice(-30);
+    const mx = Math.max(1, ...days.map(d => Math.abs(d[1])));
+    const bars = days.map(([d, v]) => `<span title="${d}: ${rs(v)}" style="height:${Math.max(3, Math.abs(v) / mx * 46)}px;background:${v >= 0 ? 'var(--up)' : 'var(--dn)'}"></span>`).join('');
+    const ch = Object.entries(r.by_channel).map(([k, v]) => `${esc(k)} <span class="${cls(v)}">${rs(v)}</span>`).join(' · ');
+    h += `<div class="card">
+      <div class="row"><b>Rule ${esc(r.rule)} ${r.net === best && r.trades ? '<span class="tag">leading</span>' : ''}</b><span class="mut">${r.open} open</span></div>
+      <div class="mut">${esc(ruleText(r.params))}</div>
+      <div class="row" style="margin-top:8px"><span class="big ${cls(r.net)}">${rs(r.net)}</span><span>Today <b class="${cls(r.today)}">${rs(r.today)}</b></span></div>
+      <div class="grid">
+        <div><span class="mut">Trades</span><b>${r.trades}</b></div>
+        <div><span class="mut">Win rate</span><b>${r.win_rate}%</b></div>
+        <div><span class="mut">Equity</span><b>${rs(r.equity)}</b></div>
+        <div><span class="mut">Avg win</span><b class="up">${rs(r.avg_win)}</b></div>
+        <div><span class="mut">Avg loss</span><b class="dn">${rs(r.avg_loss)}</b></div>
+        <div><span class="mut">Drawdown</span><b class="dn">${rs(r.max_drawdown)}</b></div>
+      </div>
+      ${days.length ? `<div class="bars">${bars}</div>` : ''}
+      <div class="mut" style="margin-top:8px">${ch || 'No closed trades yet'} · charges ${rs(r.charges)}${r.no_capital ? ' · ' + r.no_capital + ' skipped (no capital)' : ''}</div>
+    </div>`;
+  }
+  V.innerHTML = h;
+}
+
+async function renderTrades() {
+  const rows = await api('/trades?limit=200' + (ruleFilter ? '&rule=' + encodeURIComponent(ruleFilter) : ''));
+  const rules = cache.rules || [];
+  let h = `<div class="chips"><button class="${!ruleFilter ? 'on' : ''}" data-r="">All rules</button>${rules.map(r => `<button class="${ruleFilter === r ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div><div class="card">`;
+  if (!rows.length) h += '<div class="mut">No paper trades yet. They appear as soon as #Premium or #StockOptions posts a trade.</div>';
+  for (const p of rows) {
+    const open = p.status === 'OPEN';
+    h += `<div class="item"><div class="row"><b>${esc(p.inst)} ${esc(p.strike || '')} ${esc(p.opt || '')}</b>
+      <span class="${open ? 'mut' : cls(p.net)}">${open ? 'OPEN' : p.status === 'NO_CAPITAL' ? 'no capital' : rs(p.net)}</span></div>
+      <div class="mut">${esc(p.rule)} · ${esc(p.channel)} · qty ${p.qty} · in ₹${(+p.entry_px).toFixed(2)} ${p.exit_px ? '→ out ₹' + (+p.exit_px).toFixed(2) + ' (' + esc(p.exit_reason) + ')' : open ? '· SL ₹' + (+p.stop).toFixed(2) + ' · high ₹' + (+p.hi).toFixed(2) : ''}</div>
+      <div class="mut">${t(p.entry_time)}${p.exit_time ? ' → ' + t(p.exit_time) : ''}${p.entry_gap_pct != null ? ' · entry ' + (+p.entry_gap_pct).toFixed(1) + '% vs Buy At' : ''}</div></div>`;
+  }
+  V.innerHTML = h + '</div>';
+  V.querySelectorAll('.chips button').forEach(b => b.onclick = () => { ruleFilter = b.dataset.r; renderTrades().catch(showErr); });
+}
+
+async function renderSig() {
+  const rows = await api('/signals?limit=200');
+  let h = '<div class="card">';
+  if (!rows.length) h += '<div class="mut">No signals yet.</div>';
+  for (const s of rows) {
+    h += `<div class="item"><div class="row"><b>${esc(s.inst)} ${esc(s.strike || '')} ${esc(s.opt || '')}</b><span class="tag">${esc(s.status)}</span></div>
+      <div class="mut">${esc(s.channel)} · ${esc(s.segment)} · Buy At ₹${s.buy_at}${s.ask_at_signal ? ' · ask ₹' + s.ask_at_signal : ''}${s.fill_px ? ' · filled ₹' + (+s.fill_px).toFixed(2) : ''}</div>
+      <div class="mut">${t(s.created_at)}${s.reason ? ' · ' + esc(s.reason) : ''}</div></div>`;
+  }
+  V.innerHTML = h + '</div>';
+}
+
+async function renderSet() {
+  const c = cfg();
+  let h = `<div class="card"><b>Server</b>
+    <label>Server address</label><input id="url" placeholder="http://136.115.54.216:8765" value="${esc(c.url)}">
+    <label>Key</label><input id="key" value="${esc(c.key)}">
+    <button class="btn" id="saveConn">Save &amp; connect</button></div>`;
+  let S = null;
+  try { S = await api('/settings'); } catch (e) { h += `<div class="err">${esc(e.message)}</div>`; }
+  if (S) {
+    const ch = S.channels || {};
+    h += `<div class="card"><b>Paper account</b>
+      <div class="sw"><span>Paper trading on</span><input type="checkbox" id="enabled" ${S.enabled ? 'checked' : ''}></div>
+      <label>Capital per rule (₹)</label><input id="capital" type="number" value="${S.capital}">
+      <label>Lots per trade</label><input id="lots" type="number" min="1" value="${S.lots_per_trade}">
+      <label>Entry tolerance (% above Buy At)</label><input id="tol" type="number" value="${S.entry_tolerance_pct}">
+      <div class="sw"><span>Skip index trades on expiry day</span><input type="checkbox" id="exp" ${S.skip_index_expiry_day ? 'checked' : ''}></div>
+      <label>Channels</label>${Object.entries(ch).map(([id, v]) => `<div class="sw"><span>${esc(v.name)}</span><input type="checkbox" class="chn" data-id="${esc(id)}" ${v.on ? 'checked' : ''}></div>`).join('')}
+      <label>Exit rules</label>${Object.entries(S.rules).map(([n, r]) => `<div class="sw"><span>${esc(n)} <span class="mut">${esc(ruleText(r))}</span></span><input type="checkbox" class="rl" data-n="${esc(n)}" ${r.on !== false ? 'checked' : ''}></div>`).join('')}
+      <label>Rule details (advanced)</label><textarea id="rules">${esc(JSON.stringify(S.rules, null, 1))}</textarea>
+      <button class="btn" id="saveSet">Save settings</button><div id="msg" class="mut"></div></div>`;
+  }
+  V.innerHTML = h;
+  $('#saveConn').onclick = () => { localStorage.setItem('srv', $('#url').value.trim()); localStorage.setItem('apikey', $('#key').value.trim()); renderSet().catch(showErr); };
+  if (S) $('#saveSet').onclick = async () => {
+    try {
+      const rules = JSON.parse($('#rules').value);
+      document.querySelectorAll('.rl').forEach(x => { if (rules[x.dataset.n]) rules[x.dataset.n].on = x.checked; });
+      const channels = S.channels;
+      document.querySelectorAll('.chn').forEach(x => { channels[x.dataset.id].on = x.checked; });
+      await api('/settings', 'POST', { enabled: $('#enabled').checked, capital: +$('#capital').value, lots_per_trade: Math.max(1, +$('#lots').value),
+        entry_tolerance_pct: +$('#tol').value, skip_index_expiry_day: $('#exp').checked, channels, rules });
+      $('#msg').textContent = 'Saved. The engine uses new settings within a second.';
+    } catch (e) { $('#msg').textContent = e.message; }
+  };
+}
+
+function showErr(e) { V.innerHTML = `<div class="card err">${esc(e.message)}</div>` + (tab !== 'set' ? '<div class="mut">Open Settings to set the server address and key.</div>' : ''); }
+
+async function render() {
+  try {
+    if (tab === 'sum') await renderSum();
+    else if (tab === 'trades') await renderTrades();
+    else if (tab === 'sig') await renderSig();
+    else await renderSet();
+    $('#upd').textContent = new Date().toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  } catch (e) { showErr(e); }
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('on')); b.classList.add('on'); tab = b.dataset.t; render();
+});
+api('/settings').then(S => { cache.rules = Object.keys(S.rules || {}); }).catch(() => {});
+if (!cfg().url) { tab = 'set'; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.t === 'set')); }
+render();
+setInterval(() => { if (tab !== 'set') render(); }, 10000);
+</script>
+</body>
+</html>
