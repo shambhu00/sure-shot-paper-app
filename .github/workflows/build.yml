@@ -17,7 +17,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Load signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then mkdir -p signing && echo "$KEYSTORE_B64" | base64 -d > signing/release.jks; fi
       - name: Build debug APK
+        env:
+          KEYSTORE_PW: ${{ secrets.KEYSTORE_PW }}
         run: gradle :app:assembleDebug --no-daemon
       - name: Rename
         run: cp app/build/outputs/apk/debug/app-debug.apk SureShotPaper-${{ github.run_number }}.apk
