@@ -148,7 +148,7 @@ async function renderSig() {
 async function renderSet() {
   const c = cfg();
   let h = `<div class="card"><b>Server</b>
-    <label>Server address</label><input id="url" placeholder="http://136.115.54.216:8765" value="${esc(c.url)}">
+    <label>Server address</label><input id="url" placeholder="https://136.115.54.216:8765" value="${esc(c.url)}">
     <label>Key</label><input id="key" value="${esc(c.key)}">
     <button class="btn" id="saveConn">Save &amp; connect</button></div>`;
   let S = null;
@@ -167,7 +167,7 @@ async function renderSet() {
       <button class="btn" id="saveSet">Save settings</button><div id="msg" class="mut"></div></div>`;
   }
   V.innerHTML = h;
-  $('#saveConn').onclick = () => { localStorage.setItem('srv', $('#url').value.trim()); localStorage.setItem('apikey', $('#key').value.trim()); renderSet().catch(showErr); };
+  $('#saveConn').onclick = () => { if (window.Pins) Pins.reset(); localStorage.setItem('srv', $('#url').value.trim()); localStorage.setItem('apikey', $('#key').value.trim()); renderSet().catch(showErr); };
   if (S) $('#saveSet').onclick = async () => {
     try {
       const rules = JSON.parse($('#rules').value);
