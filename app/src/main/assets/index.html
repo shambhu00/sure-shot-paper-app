@@ -278,7 +278,7 @@ function renderSeg() {
   if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && anaSub === 'cmp')) { s.style.display = 'none'; return; }
   s.style.display = 'flex';
   s.innerHTML = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">Rule ${esc(r)}</button>`).join('');
-  s.querySelectorAll('button').forEach(b => b.onclick = () => { rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); });
+  s.querySelectorAll('button').forEach(b => b.onclick = () => { rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); if (tab === 'pos') streamFor(rule); });
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 4), { passive: true });
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }); }, 1000);
@@ -341,7 +341,23 @@ function bindEstop(d) {
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (h) cancel(); }));
 }
 async function renderPos(first) {
-  const d = await api('/positions?rule=' + encodeURIComponent(rule));
+  applyPos(await api('/positions?rule=' + encodeURIComponent(rule)), first);
+}
+/* live push from the server: redraw the moment a price ticks */
+let pushAt = 0;
+window.__push = txt => {
+  if (tab !== 'pos' || paused) return;
+  let d; try { d = JSON.parse(txt); } catch (e) { return; }
+  if (d.rule !== rule) return;
+  cache['/positions?rule=' + encodeURIComponent(rule)] = d; pushAt = Date.now();
+  setOnline(true); applyPos(d, false);
+};
+function streamFor(r) {
+  if (!(window.Native && Native.streamStart)) return;
+  if (r && cfg().key) Native.streamStart(cfg().url.replace(/\/$/, '') + '/stream?rule=' + encodeURIComponent(r), cfg().key);
+  else Native.streamStop();
+}
+function applyPos(d, first) {
   setMode(d.mode);
   if (!rule || !rules.includes(rule)) { rules = d.rules; rule = d.rule; renderSeg(); }
   const prev = lastPos; lastPos = d;
@@ -824,12 +840,16 @@ function schedule() {
   if (paused) return;
   const every = tab === 'pos' ? 1000 : tab === 'set' ? 0 : tab === 'ana' ? 15000 : 10000;
   if (!every) return;
-  timer = setTimeout(async () => { if (!sheetMode || sheetMode === 'pos') await render(false); schedule(); }, every);
+  timer = setTimeout(async () => {
+    const pushed = tab === 'pos' && Date.now() - pushAt < 3000;      // live stream is delivering: no need to ask
+    if (!pushed && (!sheetMode || sheetMode === 'pos')) await render(false);
+    schedule();
+  }, every);
 }
 let goSeq = 0;
 async function go(t) {
   const my = ++goSeq;
-  tab = t; closeSheet(); lastPos = null; clearTimeout(timer);
+  tab = t; closeSheet(); lastPos = null; clearTimeout(timer); streamFor(t === 'pos' ? rule : null);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#title').textContent = TITLES[t]; renderSeg(); scrollTo(0, 0);
   cacheOnly = true;                       // show the last known screen instantly...
@@ -849,8 +869,8 @@ function prefetch() {
   ['/orders?rule=' + r, '/compare', '/signals?limit=150', '/settings', '/locks', '/insights?rule=' + r].forEach((p, i) => setTimeout(() => api(p).catch(() => {}), 300 * i));
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.dataset.t));
-window.__pause = () => { paused = true; clearTimeout(timer); };
-window.__resume = () => { paused = false; applyTheme(); if (tab !== 'set') render(false).then(schedule); };
+window.__pause = () => { paused = true; clearTimeout(timer); streamFor(null); };
+window.__resume = () => { paused = false; applyTheme(); if (tab === 'pos') streamFor(rule); if (tab !== 'set') render(false).then(schedule); };
 async function boot() {
   try { S = await api('/settings'); rules = Object.keys(S.rules || {}); if (!rules.includes(rule)) rule = rules[0] || ''; setMode(S.mode); } catch (e) { rules = []; }
   if (window.Native && Native.saveConfig && cfg().key) Native.saveConfig(cfg().url, cfg().key);

@@ -22,6 +22,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var frame: android.widget.FrameLayout
+    @Volatile private var streamGen = 0
     private val pool = Executors.newFixedThreadPool(4)
 
     inner class Bridge {
@@ -56,6 +57,38 @@ class MainActivity : Activity() {
             Net.prefs(this@MainActivity).edit().putBoolean("notify", on).apply()
             runOnUiThread { if (on) askNotifPermission(); syncMonitor() }
         }
+
+        /** Live push: one long connection to /stream; every line of data is handed to the page as it arrives. */
+        @JavascriptInterface
+        fun streamStart(url: String, key: String) {
+            val gen = ++streamGen
+            Thread {
+                while (gen == streamGen) {
+                    try {
+                        val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                        if (c is javax.net.ssl.HttpsURLConnection) Net.pin(this@MainActivity, c)
+                        c.connectTimeout = 6000; c.readTimeout = 25000
+                        c.setRequestProperty("X-Key", key); c.setRequestProperty("Accept", "text/event-stream")
+                        if (c.responseCode == 200) {
+                            c.inputStream.bufferedReader().use { r ->
+                                while (gen == streamGen) {
+                                    val line = r.readLine() ?: break
+                                    if (line.startsWith("data: ")) {
+                                        val js = org.json.JSONObject.quote(line.substring(6))
+                                        runOnUiThread { web.evaluateJavascript("window.__push && window.__push($js)", null) }
+                                    }
+                                }
+                            }
+                        }
+                        c.disconnect()
+                    } catch (_: Exception) {}
+                    if (gen == streamGen) try { Thread.sleep(2000) } catch (_: Exception) {}
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun streamStop() { streamGen++ }
 
         @JavascriptInterface
         fun version(): String = try { "v" + packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }

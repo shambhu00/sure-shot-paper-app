@@ -18,7 +18,7 @@ object Net {
     @Volatile private var factory: javax.net.ssl.SSLSocketFactory? = null
 
     /** One SSL context for the whole app, so connections are reused (keep-alive) instead of a new handshake per request. */
-    private fun pin(ctx: Context, c: HttpsURLConnection) {
+    fun pin(ctx: Context, c: HttpsURLConnection) {
         val f = factory ?: synchronized(this) {
             factory ?: run {
                 val tls = ctx.applicationContext.getSharedPreferences("tls", Context.MODE_PRIVATE)
