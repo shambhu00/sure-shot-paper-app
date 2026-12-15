@@ -2,203 +2,454 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sure Shot Paper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sure Shot</title>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --txt:#e8eaed; --mut:#9aa0aa; --up:#22c55e; --dn:#ef4444; --acc:#3b82f6; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 system-ui, -apple-system, Roboto, sans-serif; padding-bottom:70px; }
-  header { padding:14px 16px 6px; display:flex; justify-content:space-between; align-items:center; }
-  header h1 { font-size:18px; margin:0; }
-  header small { color:var(--mut); }
-  .wrap { padding:8px 12px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
-  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-  .big { font-size:24px; font-weight:700; }
-  .up { color:var(--up); } .dn { color:var(--dn); } .mut { color:var(--mut); font-size:13px; }
-  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
-  .grid div { background:#11141a; border-radius:8px; padding:6px 8px; }
-  .grid b { display:block; font-size:15px; }
-  .tag { font-size:11px; padding:2px 7px; border-radius:20px; background:#232833; color:var(--mut); }
-  .bars { display:flex; align-items:flex-end; gap:2px; height:46px; margin-top:10px; }
-  .bars span { flex:1; min-width:3px; border-radius:2px 2px 0 0; }
-  nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#12151b; border-top:1px solid var(--line); }
-  nav button { flex:1; background:none; border:0; color:var(--mut); padding:14px 0; font-size:14px; }
-  nav button.on { color:var(--txt); font-weight:600; border-top:2px solid var(--acc); }
-  .item { padding:10px 0; border-bottom:1px solid var(--line); }
-  .item:last-child { border-bottom:0; }
-  label { display:block; margin:10px 0 4px; color:var(--mut); font-size:13px; }
-  input, select, textarea { width:100%; background:#11141a; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:15px; }
-  textarea { font-family:monospace; font-size:12px; min-height:150px; }
-  .btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 14px; font-size:15px; width:100%; margin-top:12px; }
-  .sw { display:flex; justify-content:space-between; align-items:center; padding:8px 0; }
-  .sw input { width:auto; transform:scale(1.3); }
-  .err { color:var(--dn); padding:10px 0; }
-  .chips { display:flex; gap:6px; overflow-x:auto; margin-bottom:10px; }
-  .chips button { background:#1d212a; color:var(--mut); border:1px solid var(--line); border-radius:20px; padding:6px 12px; white-space:nowrap; }
-  .chips button.on { color:#fff; border-color:var(--acc); }
+@font-face { font-family: 'InterV'; src: url('inter.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+:root {
+  --bg:#F2F2F7; --card:#FFFFFF; --card2:#F2F2F7; --label:#000000; --label2:rgba(60,60,67,.60); --label3:rgba(60,60,67,.30);
+  --sep:rgba(60,60,67,.14); --green:#34C759; --red:#FF3B30; --blue:#007AFF; --orange:#FF9500; --fill:rgba(120,120,128,.12);
+  --bar:rgba(249,249,249,.86); --shadow:0 1px 0 rgba(0,0,0,.02);
+  --gbg:rgba(52,199,89,.14); --rbg:rgba(255,59,48,.12);
+}
+:root.dark {
+  --bg:#000000; --card:#1C1C1E; --card2:#2C2C2E; --label:#FFFFFF; --label2:rgba(235,235,245,.60); --label3:rgba(235,235,245,.30);
+  --sep:rgba(84,84,88,.55); --green:#30D158; --red:#FF453A; --blue:#0A84FF; --orange:#FF9F0A; --fill:rgba(118,118,128,.24);
+  --bar:rgba(22,22,24,.86); --gbg:rgba(48,209,88,.16); --rbg:rgba(255,69,58,.16);
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body { margin:0; background:var(--bg); color:var(--label); }
+body { font-family:'InterV', -apple-system, system-ui, Roboto, sans-serif; font-size:16px; letter-spacing:-.01em;
+  -webkit-font-smoothing:antialiased; padding-bottom:96px; font-feature-settings:'tnum' 1, 'cv11' 1; overscroll-behavior:none; }
+.num { font-variant-numeric:tabular-nums; }
+/* header */
+.nav { position:sticky; top:0; z-index:20; background:var(--bg); padding:12px 20px 8px; transition:background .2s; }
+.nav.scrolled { background:var(--bar); backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px); border-bottom:.5px solid var(--sep); }
+.nav .top { display:flex; justify-content:space-between; align-items:center; height:22px; font-size:13px; color:var(--label2); }
+.live { display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:12px; letter-spacing:.02em; color:var(--label2); }
+.live i { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(52,199,89,.6); animation:pulse 1.6s infinite; }
+.live.off i { background:var(--label3); animation:none; }
+@keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)} 70%{box-shadow:0 0 0 7px rgba(52,199,89,0)} 100%{box-shadow:0 0 0 0 rgba(52,199,89,0)} }
+h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px; }
+/* segmented */
+.seg { display:flex; background:var(--fill); border-radius:9px; padding:2px; position:relative; }
+.seg button { flex:1; border:0; background:none; color:var(--label); font:inherit; font-size:13px; font-weight:500; padding:6px 0; border-radius:7px; position:relative; z-index:1; }
+.seg button.on { background:var(--card); box-shadow:0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); font-weight:600; }
+:root.dark .seg button.on { background:#636366; }
+.wrap { padding:6px 16px 0; }
+/* hero */
+.hero { background:var(--card); border-radius:16px; padding:18px 18px 16px; margin:8px 0 22px; }
+.hero .cap { font-size:13px; color:var(--label2); font-weight:500; }
+.hero .big { font-size:40px; font-weight:700; letter-spacing:-.03em; margin:2px 0 2px; }
+.hero .pct { font-size:15px; font-weight:600; }
+.hero .split { display:flex; gap:0; margin-top:14px; border-top:.5px solid var(--sep); padding-top:12px; }
+.hero .split div { flex:1; }
+.hero .split div + div { border-left:.5px solid var(--sep); padding-left:14px; }
+.hero .split span { display:block; font-size:12px; color:var(--label2); }
+.hero .split b { font-size:17px; font-weight:600; }
+.up { color:var(--green); } .dn { color:var(--red); } .mu { color:var(--label2); }
+/* lists */
+.sec { font-size:13px; color:var(--label2); text-transform:uppercase; letter-spacing:.02em; margin:0 4px 7px; display:flex; justify-content:space-between; }
+.list { background:var(--card); border-radius:12px; overflow:hidden; margin-bottom:24px; }
+.row { position:relative; padding:13px 16px 12px; }
+.row + .row::before { content:''; position:absolute; left:16px; right:0; top:0; border-top:.5px solid var(--sep); }
+.row:active { background:var(--fill); }
+.r1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.sym { font-size:16px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pl { font-size:16px; font-weight:600; white-space:nowrap; }
+.r2 { display:flex; justify-content:space-between; margin-top:3px; font-size:13px; color:var(--label2); }
+.ltp { padding:1px 5px; border-radius:5px; transition:background-color .6s ease; }
+.flash-up { background:var(--gbg); transition:none; }
+.flash-dn { background:var(--rbg); transition:none; }
+.tag { display:inline-block; font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:var(--fill); color:var(--label2); letter-spacing:.02em; }
+.tag.buy { background:rgba(0,122,255,.12); color:var(--blue); } .tag.sell { background:rgba(255,149,0,.14); color:var(--orange); }
+.tag.ok { background:var(--gbg); color:var(--green); } .tag.bad { background:var(--rbg); color:var(--red); }
+/* range bar SL -> target */
+.rng { position:relative; height:4px; border-radius:2px; background:var(--fill); margin:11px 0 2px; }
+.rng .fillbar { position:absolute; top:0; bottom:0; border-radius:2px; transition:left .5s ease, width .5s ease; }
+.rng .dot { position:absolute; top:50%; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; background:var(--label); border:2px solid var(--card); transition:left .5s ease; }
+.rng .stop { position:absolute; top:-3px; width:2px; height:10px; background:var(--red); border-radius:1px; transition:left .5s ease; }
+.rng .ent { position:absolute; top:-3px; width:2px; height:10px; background:var(--label3); }
+.rlab { display:flex; justify-content:space-between; font-size:11px; color:var(--label3); }
+.empty { padding:28px 20px; text-align:center; color:var(--label2); font-size:15px; }
+.empty b { display:block; color:var(--label); font-size:17px; margin-bottom:4px; }
+/* tab bar */
+.tabs { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:var(--bar); backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px); border-top:.5px solid var(--sep); padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
+.tabs button { flex:1; border:0; background:none; color:var(--label3); font:inherit; font-size:10px; font-weight:500; display:flex; flex-direction:column; align-items:center; gap:3px; padding:2px 0; }
+:root:not(.dark) .tabs button { color:#999; }
+.tabs button.on, :root:not(.dark) .tabs button.on { color:var(--blue); }
+.tabs svg { width:25px; height:25px; }
+/* sheet */
+.dim { position:fixed; inset:0; background:rgba(0,0,0,.35); opacity:0; pointer-events:none; transition:opacity .25s; z-index:40; }
+.dim.show { opacity:1; pointer-events:auto; }
+.sheet { position:fixed; left:0; right:0; bottom:0; z-index:41; background:var(--bg); border-radius:14px 14px 0 0; max-height:88vh; overflow:auto;
+  transform:translateY(105%); transition:transform .32s cubic-bezier(.32,.72,0,1); padding:8px 16px 30px; }
+.sheet:not(.show) { visibility:hidden; transition:transform .32s cubic-bezier(.32,.72,0,1), visibility 0s .32s; }
+.sheet.show { transform:none; }
+.grab { width:36px; height:5px; border-radius:3px; background:var(--label3); margin:0 auto 12px; }
+.kv { display:flex; justify-content:space-between; padding:12px 16px; font-size:15px; }
+.kv + .kv { border-top:.5px solid var(--sep); }
+.kv span { color:var(--label2); }
+.kv b { font-weight:500; }
+/* forms */
+.cell { display:flex; align-items:center; justify-content:space-between; padding:11px 16px; min-height:46px; font-size:16px; gap:12px; position:relative; }
+.cell + .cell::before { content:''; position:absolute; left:16px; right:0; top:0; border-top:.5px solid var(--sep); }
+.cell input[type=text], .cell input[type=number], .cell input[type=password] { border:0; background:none; color:var(--label2); font:inherit; text-align:right; width:58%; outline:none; }
+.cell .sub { font-size:12px; color:var(--label2); }
+.sw { position:relative; width:51px; height:31px; flex:none; }
+.sw input { opacity:0; width:0; height:0; }
+.sw span { position:absolute; inset:0; background:var(--fill); border-radius:16px; transition:background .25s; }
+.sw span::after { content:''; position:absolute; left:2px; top:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16); transition:transform .25s; }
+.sw input:checked + span { background:var(--green); }
+.sw input:checked + span::after { transform:translateX(20px); }
+.btn { display:block; width:100%; border:0; background:var(--blue); color:#fff; font:inherit; font-weight:600; font-size:17px; padding:14px; border-radius:12px; margin:4px 0 22px; }
+.btn.plain { background:var(--card); color:var(--blue); }
+.note { font-size:13px; color:var(--label2); margin:-14px 4px 22px; line-height:1.35; }
+.err { color:var(--red); }
+.stat { display:grid; grid-template-columns:1fr 1fr; }
+.stat div { padding:12px 16px; }
+.stat div:nth-child(odd) { border-right:.5px solid var(--sep); }
+.stat div:nth-child(n+3) { border-top:.5px solid var(--sep); }
+.stat span { display:block; font-size:12px; color:var(--label2); }
+.stat b { font-size:17px; font-weight:600; }
+svg.spark { display:block; width:100%; height:120px; }
+.toast { position:fixed; left:50%; top:14px; transform:translate(-50%,-80px); background:var(--card2); color:var(--label); padding:10px 16px; border-radius:20px; font-size:14px; font-weight:500; z-index:60; transition:transform .3s; box-shadow:0 6px 20px rgba(0,0,0,.15); }
+.toast.show { transform:translate(-50%,0); }
+.fade { animation:fade .25s ease; }
+@keyframes fade { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
 </style>
 </head>
 <body>
-<header><h1>Sure Shot Paper</h1><small id="upd"></small></header>
+<div class="nav" id="nav">
+  <div class="top"><span id="clock" class="num"></span><span class="live off" id="live"><i></i><span id="liveTxt">Offline</span></span></div>
+  <h1 id="title">Positions</h1>
+  <div class="seg" id="seg"></div>
+</div>
 <div class="wrap" id="view"></div>
-<nav>
-  <button data-t="sum" class="on">Summary</button>
-  <button data-t="trades">Trades</button>
-  <button data-t="sig">Signals</button>
-  <button data-t="set">Settings</button>
-</nav>
+
+<div class="tabs" id="tabs">
+  <button data-t="pos" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg>Positions</button>
+  <button data-t="ord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>Orders</button>
+  <button data-t="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><path d="M16 14.5h2" stroke-linecap="round"/></svg>Account</button>
+  <button data-t="sig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></svg>Signals</button>
+  <button data-t="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
+</div>
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
 <script>
+'use strict';
 const $ = s => document.querySelector(s);
 const V = $('#view');
-let tab = 'sum', ruleFilter = '', cache = {};
-const cfg = () => ({ url: (localStorage.getItem('srv') || '').replace(/\/$/, ''), key: localStorage.getItem('apikey') || '' });
-const rs = n => (n < 0 ? '-₹' : '₹') + Math.abs(Math.round(n || 0)).toLocaleString('en-IN');
-const cls = n => (n > 0 ? 'up' : n < 0 ? 'dn' : '');
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const t = iso => { if (!iso) return ''; const d = new Date(iso + 'Z'); return d.toLocaleString('en-IN', {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}); };
+const store = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
+const DEFAULT_SERVER = 'https://35.253.225.194:8765';
+let tab = 'pos', rule = store.get('rule') || '', rules = [], timer = null, paused = false, sheetId = null, lastPos = null, online = false;
 
-async function api(path, method = 'GET', body = null) {
+/* ---------- theme ---------- */
+function applyTheme() {
+  const pref = store.get('theme') || 'system';
+  const dark = pref === 'dark' || (pref === 'system' && (window.Native ? Native.isDark() : matchMedia('(prefers-color-scheme: dark)').matches));
+  document.documentElement.classList.toggle('dark', dark);
+  if (window.Native) Native.setBars(dark);
+}
+applyTheme();
+
+/* ---------- formatting ---------- */
+const inr = (n, d = 2) => { n = +n || 0; const s = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }); return (n < 0 ? '−₹' : '₹') + s; };
+const signed = (n, d = 2) => (n > 0 ? '+' : '') + inr(n, d);
+const pct = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(+n || 0).toFixed(2) + '%';
+const px = n => (n == null ? '—' : (+n).toFixed(2));
+const cls = n => (n > 0.004 ? 'up' : n < -0.004 ? 'dn' : '');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tIST = iso => { if (!iso) return ''; const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z'); return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }); };
+const dIST = iso => { if (!iso) return ''; const d = new Date(iso.endsWith('Z') ? iso : iso + 'Z'); return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }); };
+const name = p => [p.inst, p.strike, p.opt].filter(Boolean).join(' ');
+
+/* ---------- network ---------- */
+const cfg = () => ({ url: (store.get('srv') || DEFAULT_SERVER).replace(/\/$/, ''), key: store.get('apikey') || '' });
+let seq = 0; const waiting = {};
+window.__native = (id, r) => { const w = waiting[id]; if (w) { delete waiting[id]; w(r); } };
+function raw(method, path, body) {
   const c = cfg();
-  if (!c.url || !c.key) throw new Error('Set server and key in Settings');
-  let r;
-  if (window.Native) {
-    r = JSON.parse(Native.http(method, c.url + path, c.key, body ? JSON.stringify(body) : ''));
-  } else {
-    const res = await fetch(c.url + path, { method, headers: { 'X-Key': c.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-    r = { code: res.status, body: await res.text() };
-  }
-  if (r.code === 0) throw new Error('Cannot reach server: ' + r.body);
-  if (r.code === 401) throw new Error('Wrong key');
-  const j = JSON.parse(r.body || '{}');
-  if (r.code >= 400) throw new Error(j.error || ('Error ' + r.code));
+  if (window.Native && Native.httpAsync) return new Promise(res => { const id = 'r' + (++seq); waiting[id] = res; Native.httpAsync(id, method, c.url + path, c.key, body ? JSON.stringify(body) : ''); });
+  return fetch(c.url + path, { method, headers: { 'X-Key': c.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+    .then(async r => ({ code: r.status, body: await r.text() })).catch(e => ({ code: 0, body: e.message }));
+}
+async function api(path, method = 'GET', body = null) {
+  if (!cfg().key) throw new Error('Add your key in Settings to connect.');
+  const r = await raw(method, path, body);
+  setOnline(r.code > 0 && r.code < 500 && r.code !== 401);
+  if (r.code === 0) throw new Error("Can't reach the server. Check your internet connection, or the server address in Settings.");
+  if (r.code === 401) throw new Error('The key was not accepted. Check it in Settings.');
+  let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) {}
+  if (r.code >= 400) throw new Error(j.error || ('Server error ' + r.code));
   return j;
 }
+function setOnline(on) { online = on; $('#live').classList.toggle('off', !on); $('#liveTxt').textContent = on ? 'Live' : 'Offline'; }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
 
+/* ---------- number tween ---------- */
+const tweens = new WeakMap();
+function tween(el, to, fmt, colorize = true) {
+  if (!el) return;
+  const from = el._v ?? to; el._v = to;
+  if (colorize) { el.classList.remove('up', 'dn'); const c = cls(to); if (c) el.classList.add(c); }
+  if (from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 450;
+  cancelAnimationFrame(tweens.get(el));
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) tweens.set(el, requestAnimationFrame(step)); };
+  tweens.set(el, requestAnimationFrame(step));
+}
+function flash(el, dir) { if (!el || !dir) return; el.classList.remove('flash-up', 'flash-dn'); void el.offsetWidth; el.classList.add(dir > 0 ? 'flash-up' : 'flash-dn'); setTimeout(() => el.classList.remove('flash-up', 'flash-dn'), 350); }
+
+/* ---------- header / segmented ---------- */
+const TITLES = { pos: 'Positions', ord: 'Orders', acc: 'Account', sig: 'Signals', set: 'Settings' };
+function renderSeg() {
+  const s = $('#seg');
+  if (!rules.length || tab === 'set' || tab === 'sig') { s.style.display = 'none'; return; }
+  s.style.display = 'flex';
+  s.innerHTML = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">Rule ${esc(r)}</button>`).join('');
+  s.querySelectorAll('button').forEach(b => b.onclick = () => { rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); });
+}
+addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 4), { passive: true });
+setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }); }, 1000);
+
+/* ---------- positions (live) ---------- */
+function rangeBar(p) {
+  const lo = Math.min(p.stop, p.entry_px) * 0.98, hi = (p.target || Math.max(p.hi || p.entry_px, p.mark || p.entry_px) * 1.1);
+  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const cur = p.mark ?? p.exit_px ?? p.entry_px, e = pos(p.entry_px), c = pos(cur);
+  const up = cur >= p.entry_px;
+  return `<div class="rng"><div class="fillbar" style="left:${Math.min(e, c)}%;width:${Math.abs(c - e)}%;background:${up ? 'var(--green)' : 'var(--red)'}"></div>
+    <div class="ent" style="left:${e}%"></div><div class="stop" style="left:${pos(p.stop)}%"></div><div class="dot" style="left:${c}%"></div></div>
+    <div class="rlab num"><span>SL ${px(p.stop)}</span><span>${p.target ? 'Target ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
+}
+function posRow(p, open) {
+  const chg = p.mark != null ? (p.mark - p.entry_px) / p.entry_px * 100 : 0;
+  return `<div class="row" data-id="${p.id}">
+    <div class="r1"><span class="sym">${esc(name(p))}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
+    <div class="r2 num"><span>${open ? `Qty ${p.qty} · Avg ${px(p.entry_px)}` : `${esc(p.exit_reason || '')} · ${tIST(p.exit_time)}`}</span>
+      ${open ? `<span>LTP <span class="ltp" data-f="ltp">${px(p.mark)}</span> <span data-f="chg" class="${cls(chg)}">${pct(chg)}</span></span>` : `<span>${px(p.entry_px)} → ${px(p.exit_px)}</span>`}</div>
+    ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}
+  </div>`;
+}
+async function renderPos(first) {
+  const d = await api('/positions?rule=' + encodeURIComponent(rule));
+  if (!rule || !rules.includes(rule)) { rules = d.rules; rule = d.rule; renderSeg(); }
+  const prev = lastPos; lastPos = d;
+  const sameShape = prev && prev.rule === d.rule && prev.open.map(p => p.id).join() === d.open.map(p => p.id).join() && prev.closed_today.length === d.closed_today.length && !first;
+  if (!sameShape) {
+    const dayPct = d.open.concat(d.closed_today).reduce((a, p) => a + (p.buy_value || 0), 0);
+    V.innerHTML = `<div class="fade">
+      <div class="hero"><div class="cap">Today's P&amp;L · Rule ${esc(d.rule)}</div>
+        <div class="big num ${cls(d.day_pnl)}" id="hDay">${signed(d.day_pnl)}</div>
+        <div class="pct num ${cls(d.day_pnl)}" id="hPct">${dayPct ? pct(d.day_pnl / dayPct * 100) : '0.00%'}</div>
+        <div class="split"><div><span>Unrealised</span><b class="num ${cls(d.unrealised)}" id="hU">${signed(d.unrealised)}</b></div>
+        <div><span>Realised</span><b class="num ${cls(d.realised_today)}" id="hR">${signed(d.realised_today)}</b></div></div></div>
+      <div class="sec"><span>Open (${d.open.length})</span><span>Live P&amp;L</span></div>
+      <div class="list" id="openList">${d.open.length ? d.open.map(p => posRow(p, true)).join('') : '<div class="empty"><b>No open positions</b>New trades from your channels open here automatically.</div>'}</div>
+      <div class="sec"><span>Closed today (${d.closed_today.length})</span></div>
+      <div class="list">${d.closed_today.length ? d.closed_today.map(p => posRow(p, false)).join('') : '<div class="empty">Nothing closed yet today.</div>'}</div>
+      <div class="note">P&amp;L is marked at the live bid after brokerage, STT and all charges, the price you would actually get if you sold now.</div></div>`;
+    V.querySelectorAll('.row[data-id]').forEach(r => r.onclick = () => openSheet(+r.dataset.id));
+    ['hDay', 'hU', 'hR'].forEach(id => { const el = $('#' + id); if (el) el._v = { hDay: d.day_pnl, hU: d.unrealised, hR: d.realised_today }[id]; });
+    V.querySelectorAll('[data-f=pl]').forEach(el => { const p = d.open.concat(d.closed_today).find(x => x.id == el.closest('.row').dataset.id); el._v = p.pnl; });
+  } else {
+    tween($('#hDay'), d.day_pnl, n => signed(n)); tween($('#hU'), d.unrealised, n => signed(n)); tween($('#hR'), d.realised_today, n => signed(n));
+    const bv = d.open.concat(d.closed_today).reduce((a, p) => a + (p.buy_value || 0), 0);
+    const hp = $('#hPct'); if (hp && bv) { hp.textContent = pct(d.day_pnl / bv * 100); hp.className = 'pct num ' + cls(d.day_pnl); }
+    for (const p of d.open) {
+      const row = V.querySelector(`.row[data-id="${p.id}"]`); if (!row) continue;
+      const old = prev.open.find(x => x.id === p.id);
+      const l = row.querySelector('[data-f=ltp]');
+      if (old && old.mark !== p.mark) { l.textContent = px(p.mark); flash(l, p.mark - old.mark); }
+      tween(row.querySelector('[data-f=pl]'), p.pnl, n => signed(n));
+      const chg = (p.mark - p.entry_px) / p.entry_px * 100, c = row.querySelector('[data-f=chg]'); c.textContent = pct(chg); c.className = cls(chg);
+      row.querySelector('[data-f=rng]').innerHTML = rangeBar(p);
+    }
+  }
+  if (sheetId) fillSheet();
+}
+
+/* ---------- position sheet ---------- */
+function openSheet(id) { sheetId = id; fillSheet(); $('#dim').classList.add('show'); $('#sheet').classList.add('show'); }
+function closeSheet() { sheetId = null; $('#dim').classList.remove('show'); $('#sheet').classList.remove('show'); }
+$('#dim').onclick = closeSheet;
+window.__back = () => { if (sheetId) { closeSheet(); return true; } return false; };
 function ruleText(p) {
-  const a = [`SL ${p.sl}%`];
-  if (p.tstop) a.push(`exit if not +${p.tstop[1]}% in ${p.tstop[0]}m`);
-  if (p.be != null) a.push(`cost SL at +${p.be}%`);
-  if (p.tg) a.push(`trail ${p.tg}% once +${p.ts}%`);
-  if (p.tgt) a.push(`book +${p.tgt}%`);
-  return a.join(' · ');
+  if (!p) return '';
+  const a = [`Stop-loss ${p.sl}% below entry`];
+  if (p.tstop) a.push(`exit if not up ${p.tstop[1]}% within ${p.tstop[0]} min`);
+  if (p.be != null) a.push(`stop moves to cost once up ${p.be}%`);
+  if (p.tg) a.push(`once up ${p.ts}%, stop trails ${p.tg}% below the high`);
+  if (p.tgt) a.push(`books at +${p.tgt}%`);
+  a.push('squares off at 3:15 PM');
+  return a.join('; ') + '.';
+}
+function fillSheet() {
+  const d = lastPos; if (!d) return;
+  const p = d.open.concat(d.closed_today).find(x => x.id === sheetId); if (!p) { closeSheet(); return; }
+  const open = p.status === 'OPEN';
+  $('#sheet').innerHTML = `<div class="grab"></div>
+    <div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">${esc(p.channel)} · Rule ${esc(d.rule)} · ${open ? 'Open' : 'Closed'}</div>
+      <div style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0">${esc(name(p))}</div>
+      <div class="num ${cls(p.pnl)}" style="font-size:34px;font-weight:700;letter-spacing:-.03em">${signed(p.pnl)} <span style="font-size:17px">${pct(p.pnl_pct)}</span></div></div>
+    ${open ? `<div class="list" style="padding:12px 16px 10px">${rangeBar(p)}</div>` : ''}
+    <div class="list">
+      ${open ? `<div class="kv"><span>LTP</span><b class="num">${px(p.ltp)}</b></div><div class="kv"><span>Bid / Ask</span><b class="num">${px(p.bid)} / ${px(p.ask)}</b></div>` : `<div class="kv"><span>Exit price</span><b class="num">${px(p.exit_px)}</b></div><div class="kv"><span>Exit reason</span><b>${esc(p.exit_reason)}</b></div>`}
+      <div class="kv"><span>Avg buy price</span><b class="num">${px(p.entry_px)}</b></div>
+      <div class="kv"><span>Signal Buy At</span><b class="num">${px(p.buy_at)}</b></div>
+      <div class="kv"><span>Quantity</span><b class="num">${p.qty}</b></div>
+      <div class="kv"><span>Invested</span><b class="num">${inr(p.buy_value)}</b></div>
+      <div class="kv"><span>${open ? 'Stop-loss (live)' : 'Last stop-loss'}</span><b class="num dn">${px(p.stop)}</b></div>
+      <div class="kv"><span>Highest since entry</span><b class="num">${px(p.hi)}</b></div>
+      ${p.target ? `<div class="kv"><span>Target</span><b class="num up">${px(p.target)}</b></div>` : ''}
+      <div class="kv"><span>Bought</span><b>${tIST(p.entry_time)}</b></div>
+      ${!open ? `<div class="kv"><span>Sold</span><b>${tIST(p.exit_time)}</b></div><div class="kv"><span>Charges</span><b class="num">${inr(p.charges)}</b></div>` : ''}
+    </div>
+    <div class="sec"><span>How this position is managed</span></div>
+    <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45;color:var(--label2)">${esc(ruleText(d.rule_params))}</div>`;
 }
 
-async function renderSum() {
-  const s = await api('/summary');
-  let h = '';
-  const sg = s.signals || {};
-  h += `<div class="card"><div class="row"><b>Signals</b><span class="mut">capital per rule ${rs(s.capital)}</span></div>
-        <div class="grid"><div><span class="mut">Filled</span><b>${sg.FILLED || 0}</b></div>
-        <div><span class="mut">Missed</span><b>${sg.MISSED || 0}</b></div>
-        <div><span class="mut">Skipped</span><b>${(sg.SKIPPED || 0) + (sg.CANCELLED || 0)}</b></div></div></div>`;
-  const best = Math.max(...s.rules.map(r => r.net));
-  for (const r of s.rules) {
-    const days = Object.entries(r.by_day).slice(-30);
-    const mx = Math.max(1, ...days.map(d => Math.abs(d[1])));
-    const bars = days.map(([d, v]) => `<span title="${d}: ${rs(v)}" style="height:${Math.max(3, Math.abs(v) / mx * 46)}px;background:${v >= 0 ? 'var(--up)' : 'var(--dn)'}"></span>`).join('');
-    const ch = Object.entries(r.by_channel).map(([k, v]) => `${esc(k)} <span class="${cls(v)}">${rs(v)}</span>`).join(' · ');
-    h += `<div class="card">
-      <div class="row"><b>Rule ${esc(r.rule)} ${r.net === best && r.trades ? '<span class="tag">leading</span>' : ''}</b><span class="mut">${r.open} open</span></div>
-      <div class="mut">${esc(ruleText(r.params))}</div>
-      <div class="row" style="margin-top:8px"><span class="big ${cls(r.net)}">${rs(r.net)}</span><span>Today <b class="${cls(r.today)}">${rs(r.today)}</b></span></div>
-      <div class="grid">
-        <div><span class="mut">Trades</span><b>${r.trades}</b></div>
-        <div><span class="mut">Win rate</span><b>${r.win_rate}%</b></div>
-        <div><span class="mut">Equity</span><b>${rs(r.equity)}</b></div>
-        <div><span class="mut">Avg win</span><b class="up">${rs(r.avg_win)}</b></div>
-        <div><span class="mut">Avg loss</span><b class="dn">${rs(r.avg_loss)}</b></div>
-        <div><span class="mut">Drawdown</span><b class="dn">${rs(r.max_drawdown)}</b></div>
-      </div>
-      ${days.length ? `<div class="bars">${bars}</div>` : ''}
-      <div class="mut" style="margin-top:8px">${ch || 'No closed trades yet'} · charges ${rs(r.charges)}${r.no_capital ? ' · ' + r.no_capital + ' skipped (no capital)' : ''}</div>
-    </div>`;
+/* ---------- orders ---------- */
+async function renderOrd() {
+  const d = await api('/orders?rule=' + encodeURIComponent(rule));
+  if (!d.orders.length) { V.innerHTML = '<div class="list fade"><div class="empty"><b>No orders yet</b>Every paper buy and sell appears here.</div></div>'; return; }
+  let h = '', day = '';
+  for (const o of d.orders) {
+    const dd = dIST(o.time);
+    if (dd !== day) { if (day) h += '</div>'; h += `<div class="sec"><span>${esc(dd)}</span></div><div class="list">`; day = dd; }
+    h += `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.name)}</span>
+      <span class="tag ${o.status === 'COMPLETE' ? 'ok' : 'bad'}">${o.status}</span></div>
+      <div class="r2 num"><span>${tIST(o.time)} · ${esc(o.note || '')}</span><span>${o.qty} @ ${px(o.price)}${o.pnl != null ? ` · <span class="${cls(o.pnl)}">${signed(o.pnl, 0)}</span>` : ''}</span></div></div>`;
   }
-  V.innerHTML = h;
+  V.innerHTML = '<div class="fade">' + h + '</div></div>';
 }
 
-async function renderTrades() {
-  const rows = await api('/trades?limit=200' + (ruleFilter ? '&rule=' + encodeURIComponent(ruleFilter) : ''));
-  const rules = cache.rules || [];
-  let h = `<div class="chips"><button class="${!ruleFilter ? 'on' : ''}" data-r="">All rules</button>${rules.map(r => `<button class="${ruleFilter === r ? 'on' : ''}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div><div class="card">`;
-  if (!rows.length) h += '<div class="mut">No paper trades yet. They appear as soon as #Premium or #StockOptions posts a trade.</div>';
-  for (const p of rows) {
-    const open = p.status === 'OPEN';
-    h += `<div class="item"><div class="row"><b>${esc(p.inst)} ${esc(p.strike || '')} ${esc(p.opt || '')}</b>
-      <span class="${open ? 'mut' : cls(p.net)}">${open ? 'OPEN' : p.status === 'NO_CAPITAL' ? 'no capital' : rs(p.net)}</span></div>
-      <div class="mut">${esc(p.rule)} · ${esc(p.channel)} · qty ${p.qty} · in ₹${(+p.entry_px).toFixed(2)} ${p.exit_px ? '→ out ₹' + (+p.exit_px).toFixed(2) + ' (' + esc(p.exit_reason) + ')' : open ? '· SL ₹' + (+p.stop).toFixed(2) + ' · high ₹' + (+p.hi).toFixed(2) : ''}</div>
-      <div class="mut">${t(p.entry_time)}${p.exit_time ? ' → ' + t(p.exit_time) : ''}${p.entry_gap_pct != null ? ' · entry ' + (+p.entry_gap_pct).toFixed(1) + '% vs Buy At' : ''}</div></div>`;
-  }
-  V.innerHTML = h + '</div>';
-  V.querySelectorAll('.chips button').forEach(b => b.onclick = () => { ruleFilter = b.dataset.r; renderTrades().catch(showErr); });
+/* ---------- account ---------- */
+function spark(byDay) {
+  const pts = []; let eq = 0; for (const [, v] of Object.entries(byDay)) { eq += v; pts.push(eq); }
+  if (pts.length < 2) return '<div class="empty" style="padding:30px">The equity curve appears after two trading days.</div>';
+  const W = 320, H = 110, mn = Math.min(0, ...pts), mx = Math.max(0, ...pts), y = v => H - 6 - (v - mn) / ((mx - mn) || 1) * (H - 12);
+  const x = i => i / (pts.length - 1) * W;
+  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const col = pts[pts.length - 1] >= 0 ? 'var(--green)' : 'var(--red)';
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".25"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--sep)" stroke-dasharray="3 3"/>
+    <path d="${line}L${W},${H}L0,${H}Z" fill="url(#g)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+async function renderAcc() {
+  const [f, s] = await Promise.all([api('/funds?rule=' + encodeURIComponent(rule)), api('/summary')]);
+  const r = s.rules.find(x => x.rule === f.rule) || {};
+  const best = Math.max(...s.rules.map(x => x.net));
+  V.innerHTML = `<div class="fade">
+    <div class="hero"><div class="cap">Account value · Rule ${esc(f.rule)}</div><div class="big num">${inr(f.account_value)}</div>
+      <div class="pct num ${cls(f.realised_pnl)}">${signed(f.realised_pnl)} all time</div>
+      <div class="split"><div><span>Available</span><b class="num">${inr(f.available, 0)}</b></div><div><span>Used margin</span><b class="num">${inr(f.used_margin, 0)}</b></div></div></div>
+    <div class="sec"><span>Equity curve</span></div><div class="list" style="padding:12px 8px 6px">${spark(r.by_day || {})}</div>
+    <div class="sec"><span>Performance</span></div>
+    <div class="list stat num">
+      <div><span>Closed trades</span><b>${r.trades || 0}</b></div><div><span>Win rate</span><b>${(r.win_rate || 0).toFixed(1)}%</b></div>
+      <div><span>Average win</span><b class="up">${inr(r.avg_win, 0)}</b></div><div><span>Average loss</span><b class="dn">${inr(r.avg_loss, 0)}</b></div>
+      <div><span>Max drawdown</span><b class="dn">${inr(r.max_drawdown, 0)}</b></div><div><span>Charges paid</span><b>${inr(f.charges_paid, 0)}</b></div>
+    </div>
+    ${Object.keys(r.by_channel || {}).length ? `<div class="sec"><span>By channel</span></div><div class="list">${Object.entries(r.by_channel).map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b class="num ${cls(v)}">${signed(v, 0)}</b></div>`).join('')}</div>` : ''}
+    <div class="sec"><span>Compare rules</span></div>
+    <div class="list">${s.rules.map(x => `<div class="row" style="cursor:default"><div class="r1"><span class="sym">Rule ${esc(x.rule)} ${x.net === best && x.trades && x.net > 0 ? '<span class="tag ok">Leading</span>' : ''}</span><span class="pl num ${cls(x.net)}">${signed(x.net, 0)}</span></div>
+      <div class="r2 num"><span>${x.trades} trades · ${x.win_rate}% wins</span><span>Today <span class="${cls(x.today)}">${signed(x.today, 0)}</span></span></div></div>`).join('')}</div>
+    <div class="list"><div class="kv"><span>Opening balance</span><b class="num">${inr(f.opening_balance, 0)}</b></div><div class="kv"><span>Signals filled / missed / skipped</span><b class="num">${s.signals.FILLED || 0} / ${s.signals.MISSED || 0} / ${(s.signals.SKIPPED || 0) + (s.signals.CANCELLED || 0)}</b></div></div></div>`;
 }
 
+/* ---------- signals ---------- */
 async function renderSig() {
-  const rows = await api('/signals?limit=200');
-  let h = '<div class="card">';
-  if (!rows.length) h += '<div class="mut">No signals yet.</div>';
+  const rows = await api('/signals?limit=150');
+  if (!rows.length) { V.innerHTML = '<div class="list fade"><div class="empty"><b>No signals yet</b>Trades posted to your connected channels appear here.</div></div>'; return; }
+  const T = { FILLED: 'ok', MISSED: 'bad', SKIPPED: '', CANCELLED: '', WAITING: 'buy', NEW: 'buy' };
+  let h = '', day = '';
   for (const s of rows) {
-    h += `<div class="item"><div class="row"><b>${esc(s.inst)} ${esc(s.strike || '')} ${esc(s.opt || '')}</b><span class="tag">${esc(s.status)}</span></div>
-      <div class="mut">${esc(s.channel)} · ${esc(s.segment)} · Buy At ₹${s.buy_at}${s.ask_at_signal ? ' · ask ₹' + s.ask_at_signal : ''}${s.fill_px ? ' · filled ₹' + (+s.fill_px).toFixed(2) : ''}</div>
-      <div class="mut">${t(s.created_at)}${s.reason ? ' · ' + esc(s.reason) : ''}</div></div>`;
+    const dd = dIST(s.created_at);
+    if (dd !== day) { if (day) h += '</div>'; h += `<div class="sec"><span>${esc(dd)}</span></div><div class="list">`; day = dd; }
+    h += `<div class="row"><div class="r1"><span class="sym">${esc(name(s))}</span><span class="tag ${T[s.status] || ''}">${esc(s.status)}</span></div>
+      <div class="r2 num"><span>${tIST(s.created_at)} · ${esc(s.channel)}</span><span>Buy at ${px(s.buy_at)}${s.fill_px ? ' · filled ' + px(s.fill_px) : ''}</span></div>
+      ${s.reason ? `<div class="r2"><span>${esc(s.reason)}</span></div>` : ''}</div>`;
   }
-  V.innerHTML = h + '</div>';
+  V.innerHTML = '<div class="fade">' + h + '</div></div>';
 }
 
+/* ---------- settings ---------- */
+const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span></span></label>`;
 async function renderSet() {
-  const c = cfg();
-  let h = `<div class="card"><b>Server</b>
-    <label>Server address</label><input id="url" placeholder="https://35.253.225.194:8765" value="${esc(c.url)}">
-    <label>Key</label><input id="key" value="${esc(c.key)}">
-    <button class="btn" id="saveConn">Save &amp; connect</button></div>`;
-  let S = null;
-  try { S = await api('/settings'); } catch (e) { h += `<div class="err">${esc(e.message)}</div>`; }
+  const c = cfg(), theme = store.get('theme') || 'system';
+  let S = null, err = '';
+  try { S = await api('/settings'); } catch (e) { err = e.message; }
+  let h = `<div class="fade"><div class="sec"><span>Connection</span></div>
+    <div class="list"><div class="cell"><span>Server</span><input type="text" id="url" value="${esc(c.url)}" autocapitalize="off" spellcheck="false"></div>
+    <div class="cell"><span>Key</span><input type="password" id="key" value="${esc(c.key)}" autocapitalize="off" spellcheck="false"></div></div>
+    <button class="btn" id="saveConn">Save &amp; Connect</button>
+    ${err ? `<div class="note err">${esc(err)}</div>` : ''}
+    <div class="sec"><span>Appearance</span></div>
+    <div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${['system', 'light', 'dark'].map(t => `<button data-th="${t}" class="${t === theme ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div></div>`;
   if (S) {
-    const ch = S.channels || {};
-    h += `<div class="card"><b>Paper account</b>
-      <div class="sw"><span>Paper trading on</span><input type="checkbox" id="enabled" ${S.enabled ? 'checked' : ''}></div>
-      <label>Capital per rule (₹)</label><input id="capital" type="number" value="${S.capital}">
-      <label>Lots per trade</label><input id="lots" type="number" min="1" value="${S.lots_per_trade}">
-      <label>Entry tolerance (% above Buy At)</label><input id="tol" type="number" value="${S.entry_tolerance_pct}">
-      <div class="sw"><span>Skip index trades on expiry day</span><input type="checkbox" id="exp" ${S.skip_index_expiry_day ? 'checked' : ''}></div>
-      <label>Channels</label>${Object.entries(ch).map(([id, v]) => `<div class="sw"><span>${esc(v.name)}</span><input type="checkbox" class="chn" data-id="${esc(id)}" ${v.on ? 'checked' : ''}></div>`).join('')}
-      <label>Exit rules</label>${Object.entries(S.rules).map(([n, r]) => `<div class="sw"><span>${esc(n)} <span class="mut">${esc(ruleText(r))}</span></span><input type="checkbox" class="rl" data-n="${esc(n)}" ${r.on !== false ? 'checked' : ''}></div>`).join('')}
-      <label>Rule details (advanced)</label><textarea id="rules">${esc(JSON.stringify(S.rules, null, 1))}</textarea>
-      <button class="btn" id="saveSet">Save settings</button><div id="msg" class="mut"></div></div>`;
+    h += `<div class="sec"><span>Paper account</span></div><div class="list">
+      <div class="cell"><span>Paper trading</span>${sw('enabled', S.enabled)}</div>
+      <div class="cell"><span>Capital per rule</span><input type="number" id="capital" value="${S.capital}"></div>
+      <div class="cell"><span>Lots per trade</span><input type="number" id="lots" min="1" value="${S.lots_per_trade}"></div>
+      <div class="cell"><span>Max entry above Buy At (%)</span><input type="number" id="tol" value="${S.entry_tolerance_pct}"></div>
+      <div class="cell"><div>Skip expiry-day index trades<div class="sub">NIFTY Tuesday, SENSEX Thursday</div></div>${sw('exp', S.skip_index_expiry_day)}</div></div>
+      <div class="sec"><span>Channels</span></div><div class="list">${Object.entries(S.channels).map(([id, v]) => `<div class="cell"><span>${esc(v.name)}</span>${sw('ch_' + id, v.on).replace('id="ch_' + id + '"', 'class="chn" data-id="' + esc(id) + '"')}</div>`).join('')}</div>
+      <div class="sec"><span>Exit rules</span></div><div class="list">${Object.entries(S.rules).map(([n, r]) => `<div class="cell"><div>Rule ${esc(n)}<div class="sub">${esc(ruleText(r))}</div></div>${sw('r_' + n, r.on !== false).replace('id="r_' + n + '"', 'class="rl" data-n="' + esc(n) + '"')}</div>`).join('')}</div>
+      <button class="btn" id="saveSet">Save Settings</button>`;
   }
-  V.innerHTML = h;
-  $('#saveConn').onclick = () => { if (window.Pins) Pins.reset(); localStorage.setItem('srv', $('#url').value.trim()); localStorage.setItem('apikey', $('#key').value.trim()); renderSet().catch(showErr); };
+  V.innerHTML = h + '</div>';
+  V.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { store.set('theme', b.dataset.th); applyTheme(); renderSet(); });
+  $('#saveConn').onclick = async () => { if (window.Native && Native.resetPin) Native.resetPin(); store.set('srv', $('#url').value.trim()); store.set('apikey', $('#key').value.trim()); await boot(); toast(online ? 'Connected' : 'Could not connect'); renderSet(); };
   if (S) $('#saveSet').onclick = async () => {
+    const channels = S.channels, rulesS = S.rules;
+    V.querySelectorAll('.chn').forEach(x => channels[x.dataset.id].on = x.checked);
+    V.querySelectorAll('.rl').forEach(x => rulesS[x.dataset.n].on = x.checked);
     try {
-      const rules = JSON.parse($('#rules').value);
-      document.querySelectorAll('.rl').forEach(x => { if (rules[x.dataset.n]) rules[x.dataset.n].on = x.checked; });
-      const channels = S.channels;
-      document.querySelectorAll('.chn').forEach(x => { channels[x.dataset.id].on = x.checked; });
       await api('/settings', 'POST', { enabled: $('#enabled').checked, capital: +$('#capital').value, lots_per_trade: Math.max(1, +$('#lots').value),
-        entry_tolerance_pct: +$('#tol').value, skip_index_expiry_day: $('#exp').checked, channels, rules });
-      $('#msg').textContent = 'Saved. The engine uses new settings within a second.';
-    } catch (e) { $('#msg').textContent = e.message; }
+        entry_tolerance_pct: +$('#tol').value, skip_index_expiry_day: $('#exp').checked, channels, rules: rulesS });
+      toast('Saved');
+    } catch (e) { toast(e.message); }
   };
 }
 
-function showErr(e) { V.innerHTML = `<div class="card err">${esc(e.message)}</div>` + (tab !== 'set' ? '<div class="mut">Open Settings to set the server address and key.</div>' : ''); }
-
-async function render() {
+/* ---------- loop ---------- */
+async function render(first) {
   try {
-    if (tab === 'sum') await renderSum();
-    else if (tab === 'trades') await renderTrades();
+    if (tab === 'pos') await renderPos(first);
+    else if (tab === 'ord') await renderOrd();
+    else if (tab === 'acc') await renderAcc();
     else if (tab === 'sig') await renderSig();
     else await renderSet();
-    $('#upd').textContent = new Date().toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
-  } catch (e) { showErr(e); }
+  } catch (e) {
+    if (tab !== 'set') V.innerHTML = `<div class="list fade"><div class="empty"><b>Not connected</b>${esc(e.message)}</div></div><button class="btn plain" onclick="go('set')">Open Settings</button>`;
+  }
 }
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.remove('on')); b.classList.add('on'); tab = b.dataset.t; render();
-});
-api('/settings').then(S => { cache.rules = Object.keys(S.rules || {}); }).catch(() => {});
-if (!cfg().url) { tab = 'set'; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x.dataset.t === 'set')); }
-render();
-setInterval(() => { if (tab !== 'set') render(); }, 10000);
+function schedule() {
+  clearTimeout(timer);
+  if (paused) return;
+  const every = tab === 'pos' ? 1000 : tab === 'set' ? 0 : 10000;
+  if (!every) return;
+  timer = setTimeout(async () => { await render(false); schedule(); }, every);
+}
+function go(t) {
+  tab = t; closeSheet(); lastPos = null;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('#title').textContent = TITLES[t]; renderSeg(); scrollTo(0, 0);
+  render(true).then(schedule);
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.dataset.t));
+window.__pause = () => { paused = true; clearTimeout(timer); };
+window.__resume = () => { paused = false; applyTheme(); render(false).then(schedule); };
+async function boot() {
+  try { const S = await api('/settings'); rules = Object.keys(S.rules || {}); if (!rules.includes(rule)) rule = rules[0] || ''; } catch (e) { rules = []; }
+  renderSeg();
+}
+boot().then(() => go(cfg().key ? 'pos' : 'set'));
 </script>
 </body>
 </html>
