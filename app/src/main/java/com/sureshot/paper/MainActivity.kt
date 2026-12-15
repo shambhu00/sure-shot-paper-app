@@ -3,7 +3,12 @@ package com.sureshot.paper
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.provider.Settings
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -12,63 +17,18 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
-import java.security.cert.X509Certificate
 import java.util.concurrent.Executors
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val pool = Executors.newFixedThreadPool(4)
-
-    /** The VM uses its own certificate. Trust exactly that certificate: remembered on first connect, rejected if it ever changes. */
-    private fun pin(c: HttpsURLConnection) {
-        val prefs = getSharedPreferences("tls", Context.MODE_PRIVATE)
-        val tm = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val fp = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
-                val saved = prefs.getString("pin", null)
-                if (saved == null) prefs.edit().putString("pin", fp).apply()
-                else if (saved != fp) throw java.security.cert.CertificateException("Server certificate changed - tap Save & connect in Settings")
-            }
-            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-        }
-        val ctx = SSLContext.getInstance("TLS"); ctx.init(null, arrayOf(tm), null)
-        c.sslSocketFactory = ctx.socketFactory
-        c.setHostnameVerifier { _, _ -> true }
-    }
-
-    private fun request(method: String, url: String, key: String, body: String): String {
-        return try {
-            val c = URL(url).openConnection() as HttpURLConnection
-            if (c is HttpsURLConnection) pin(c)
-            c.requestMethod = method
-            c.connectTimeout = 6000; c.readTimeout = 12000
-            c.setRequestProperty("X-Key", key)
-            if (method == "POST") {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toByteArray()) }
-            }
-            val code = c.responseCode
-            val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-            "{\"code\":$code,\"body\":" + JSONObject.quote(text) + "}"
-        } catch (e: Exception) {
-            "{\"code\":0,\"body\":" + JSONObject.quote(e.message ?: "network error") + "}"
-        }
-    }
 
     inner class Bridge {
         /** Runs off the UI thread and answers through window.__native(id, result), so live updates never freeze the screen. */
         @JavascriptInterface
         fun httpAsync(id: String, method: String, url: String, key: String, body: String) {
             pool.execute {
-                val res = request(method, url, key, body)
+                val res = Net.request(this@MainActivity, method, url, key, body)
                 web.post { web.evaluateJavascript("window.__native(" + JSONObject.quote(id) + "," + res + ")", null) }
             }
         }
@@ -81,7 +41,55 @@ class MainActivity : Activity() {
         fun setBars(dark: Boolean) { runOnUiThread { paintBars(dark) } }
 
         @JavascriptInterface
-        fun resetPin() { getSharedPreferences("tls", Context.MODE_PRIVATE).edit().remove("pin").apply() }
+        fun resetPin() { Net.resetPin(this@MainActivity) }
+
+        /** Server address and key for the background notification service. */
+        @JavascriptInterface
+        fun saveConfig(url: String, key: String) {
+            Net.prefs(this@MainActivity).edit().putString("srv", url).putString("key", key).apply()
+            runOnUiThread { syncMonitor() }
+        }
+
+        @JavascriptInterface
+        fun setNotify(on: Boolean) {
+            Net.prefs(this@MainActivity).edit().putBoolean("notify", on).apply()
+            runOnUiThread { if (on) askNotifPermission(); syncMonitor() }
+        }
+
+        @JavascriptInterface
+        fun version(): String = try { "v" + packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+
+        /** Which rule's trade alerts to show ("" = all rules). */
+        @JavascriptInterface
+        fun setAlertRule(rule: String) { Net.prefs(this@MainActivity).edit().putString("arule", rule).apply() }
+
+        @JavascriptInterface
+        fun notifyState(): String {
+            val on = Net.prefs(this@MainActivity).getBoolean("notify", true)
+            val allowed = if (Build.VERSION.SDK_INT >= 33) checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                          else getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+            return "{\"on\":$on,\"allowed\":$allowed}"
+        }
+
+        @JavascriptInterface
+        fun openNotifSettings() {
+            runOnUiThread {
+                val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                startActivity(i)
+            }
+        }
+    }
+
+    private fun askNotifPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+    }
+
+    private fun syncMonitor() {
+        val p = Net.prefs(this)
+        if (p.getBoolean("notify", true) && !p.getString("key", "").isNullOrEmpty()) {
+            try { MonitorService.start(this) } catch (_: Exception) {}
+        } else MonitorService.stop(this)
     }
 
     @Suppress("DEPRECATION")
@@ -112,6 +120,9 @@ class MainActivity : Activity() {
         web.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
         web.loadUrl("file:///android_asset/index.html")
         setContentView(web)
+        MonitorService.channels(this)
+        if (Net.prefs(this).getBoolean("notify", true)) askNotifPermission()
+        syncMonitor()
     }
 
     override fun onResume() { super.onResume(); web.evaluateJavascript("window.__resume && window.__resume()", null) }
