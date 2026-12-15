@@ -97,7 +97,7 @@ class MonitorService : Service() {
         val t = ZonedDateTime.now(ist)
         if (t.dayOfWeek == DayOfWeek.SATURDAY || t.dayOfWeek == DayOfWeek.SUNDAY) return false
         val m = t.hour * 60 + t.minute
-        return m in (9 * 60)..(15 * 60 + 40)
+        return m in (9 * 60)..(23 * 60 + 40)      // NSE day session plus the MCX evening session
     }
 
     private val loop = object : Runnable {

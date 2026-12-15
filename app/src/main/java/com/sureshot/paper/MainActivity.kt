@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var frame: android.widget.FrameLayout
     private val pool = Executors.newFixedThreadPool(4)
 
     inner class Bridge {
@@ -95,6 +96,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun paintBars(dark: Boolean) {
         val bg = if (dark) Color.BLACK else Color.parseColor("#F2F2F7")
+        if (::frame.isInitialized) frame.setBackgroundColor(bg)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         var flags = window.decorView.systemUiVisibility
@@ -119,7 +121,21 @@ class MainActivity : Activity() {
         paintBars(dark)
         web.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
         web.loadUrl("file:///android_asset/index.html")
-        setContentView(web)
+        // Android 15 draws apps under the status and navigation bars: pad the page so nothing hides beneath them.
+        frame = android.widget.FrameLayout(this)
+        frame.setBackgroundColor(if (dark) Color.BLACK else Color.parseColor("#F2F2F7"))
+        frame.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val i = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                v.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            insets
+        }
+        setContentView(frame)
         MonitorService.channels(this)
         if (Net.prefs(this).getBoolean("notify", true)) askNotifPermission()
         syncMonitor()

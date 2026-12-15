@@ -118,7 +118,20 @@ h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px;
 svg.spark { display:block; width:100%; height:120px; }
 .toast { position:fixed; left:50%; top:14px; transform:translate(-50%,-80px); background:var(--card2); color:var(--label); padding:10px 16px; border-radius:20px; font-size:14px; font-weight:500; z-index:60; transition:transform .3s; box-shadow:0 6px 20px rgba(0,0,0,.15); }
 .toast.show { transform:translate(-50%,0); }
-.fade { animation:fade .25s ease; }
+.fade { }
+.calhd { display:flex; align-items:center; justify-content:space-between; padding:4px 4px 10px; }
+.calhd b { font-size:20px; font-weight:700; letter-spacing:-.02em; }
+.calhd button { border:0; background:var(--fill); color:var(--blue); font:inherit; font-size:20px; width:36px; height:36px; border-radius:18px; }
+.calhd button:disabled { opacity:.3; }
+.cal { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+.cal .wd { font-size:11px; color:var(--label2); text-align:center; padding-bottom:2px; }
+.cal .d { aspect-ratio:1/1.05; border-radius:9px; background:var(--card); display:flex; flex-direction:column; justify-content:space-between; padding:5px 5px 4px; font-size:12px; position:relative; }
+.cal .d.x { background:none; }
+.cal .d i { font-style:normal; font-weight:600; font-size:11px; letter-spacing:-.02em; text-align:right; }
+.cal .d.today { box-shadow:inset 0 0 0 2px var(--blue); }
+.cal .d.off { opacity:.45; }
+.legend2 { display:flex; justify-content:center; gap:16px; font-size:12px; color:var(--label2); margin:10px 0 18px; }
+.legend2 i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
 @keyframes fade { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
 
 /* v2: locks, meters, emergency stop, analysis */
@@ -226,7 +239,9 @@ function raw(method, path, body) {
   return fetch(c.url + path, { method, headers: { 'X-Key': c.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     .then(async r => ({ code: r.status, body: await r.text() })).catch(e => ({ code: 0, body: e.message }));
 }
+const cache = {}; let cacheOnly = false;
 async function api(path, method = 'GET', body = null) {
+  if (method === 'GET' && cacheOnly) { if (path in cache) return cache[path]; const e = new Error('no cache'); e.noCache = true; throw e; }
   if (!cfg().key) throw new Error('Add your key in Settings to connect.');
   const r = await raw(method, path, body);
   setOnline(r.code > 0 && r.code < 500 && r.code !== 401);
@@ -234,6 +249,7 @@ async function api(path, method = 'GET', body = null) {
   if (r.code === 401) throw new Error('The key was not accepted. Check it in Settings.');
   let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) {}
   if (r.code >= 400) throw new Error(j.error || ('Server error ' + r.code));
+  if (method === 'GET') cache[path] = j;
   return j;
 }
 function setOnline(on) { online = on; $('#live').classList.toggle('off', !on); $('#liveTxt').textContent = on ? 'Live' : 'Offline'; }
@@ -461,7 +477,7 @@ function curve(series) {   // series: [{name, color, byDay}]
     <div class="rlab num" style="padding:2px 10px 0"><span>${esc(dIST(days[0]))}</span><span>${esc(dIST(days[days.length - 1]))}</span></div>`;
 }
 function anaTabs() {
-  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['ins', 'Insights'], ['acc', 'Account']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['cal', 'Calendar'], ['ins', 'Insights'], ['acc', 'Account']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 }
 function bindAnaTabs() { V.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { anaSub = b.dataset.a; store.set('ana', anaSub); renderSeg(); render(true); }); }
 const pf = v => v == null ? '—' : v >= 99 ? '∞' : (+v).toFixed(2);
@@ -469,6 +485,7 @@ async function renderAna() {
   if (anaSub === 'ins') return renderIns();
   const c = await api('/compare');
   if (anaSub === 'acc') return renderAcc(c);
+  if (anaSub === 'cal') return renderCal(c);
   const sig = c.signals || {}, n = c.rules.length;
   const cards = c.rules.map((x, i) => {
     const st = x.stats, gates = x.scorecard, ready = x.passed === gates.length;
@@ -530,6 +547,59 @@ function renderAcc(c) {
   bindAnaTabs();
 }
 
+
+/* ---------- P&L calendar ---------- */
+let calMonth = null;
+const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+const kfmt = v => { const a = Math.abs(v); return (v > 0 ? '+' : v < 0 ? '−' : '') + (a >= 100000 ? (a / 100000).toFixed(1) + 'L' : a >= 1000 ? (a / 1000).toFixed(1) + 'k' : Math.round(a)); };
+function renderCal(c) {
+  const x = c.rules.find(r => r.rule === rule) || c.rules[0]; if (!x) { V.innerHTML = anaTabs(); bindAnaTabs(); return; }
+  const byDay = x.stats.by_day || {}, today = istToday();
+  const months = [...new Set(Object.keys(byDay).map(d => d.slice(0, 7)).concat([today.slice(0, 7)]))].sort();
+  if (!calMonth || !months.includes(calMonth)) calMonth = today.slice(0, 7);
+  const [Y, M] = calMonth.split('-').map(Number);
+  const nDays = new Date(Date.UTC(Y, M, 0)).getUTCDate(), lead = (new Date(Date.UTC(Y, M - 1, 1)).getUTCDay() + 6) % 7;
+  const inMonth = Object.entries(byDay).filter(([d]) => d.startsWith(calMonth));
+  const max = Math.max(1, ...inMonth.map(([, v]) => Math.abs(v)));
+  const total = inMonth.reduce((a, [, v]) => a + v, 0), up = inMonth.filter(([, v]) => v > 0).length, dn = inMonth.filter(([, v]) => v < 0).length;
+  const best = inMonth.slice().sort((a, b) => b[1] - a[1])[0], worst = inMonth.slice().sort((a, b) => a[1] - b[1])[0];
+  let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<div class="wd">${w}</div>`).join('') + '<div class="d x"></div>'.repeat(lead);
+  for (let d = 1; d <= nDays; d++) {
+    const key = `${calMonth}-${String(d).padStart(2, '0')}`, v = byDay[key], wk = (lead + d - 1) % 7 >= 5;
+    const a = v ? (0.18 + 0.62 * Math.abs(v) / max).toFixed(2) : 0;
+    const bg = v > 0 ? `background:rgba(52,199,89,${a})` : v < 0 ? `background:rgba(255,59,48,${a})` : '';
+    cells += `<div class="d ${key === today ? 'today' : ''} ${wk && !v ? 'off' : ''}" ${v != null ? `data-day="${key}"` : ''} style="${bg}"><span>${d}</span>${v != null ? `<i>${kfmt(v)}</i>` : ''}</div>`;
+  }
+  const mName = new Date(Date.UTC(Y, M - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const i = months.indexOf(calMonth);
+  V.innerHTML = `<div class="fade">${anaTabs()}
+    <div class="hero" style="padding:14px 16px"><div class="calhd"><button id="calPrev" ${i <= 0 ? 'disabled' : ''}>‹</button><b>${esc(mName)}</b><button id="calNext" ${i >= months.length - 1 ? 'disabled' : ''}>›</button></div>
+      <div class="cal num">${cells}</div>
+      <div class="legend2"><span><i style="background:rgba(52,199,89,.7)"></i>Profit day</span><span><i style="background:rgba(255,59,48,.7)"></i>Loss day</span><span>Tap a day for its trades</span></div>
+      <div class="split" style="margin-top:0"><div><span>Month P&amp;L · Rule ${esc(x.rule)}</span><b class="num ${cls(total)}">${signed(total, 0)}</b></div><div><span>Profit / loss days</span><b class="num">${up} / ${dn}</b></div></div></div>
+    ${inMonth.length ? `<div class="list"><div class="kv"><span>Best day</span><b class="num up">${esc(dIST(best[0] + 'T06:00:00'))} · ${signed(best[1], 0)}</b></div>
+      <div class="kv"><span>Worst day</span><b class="num ${cls(worst[1])}">${esc(dIST(worst[0] + 'T06:00:00'))} · ${signed(worst[1], 0)}</b></div>
+      <div class="kv"><span>Average per trading day</span><b class="num ${cls(total)}">${signed(total / inMonth.length, 0)}</b></div></div>` : `<div class="list"><div class="empty">No closed trades in ${esc(mName)} for Rule ${esc(x.rule)}.</div></div>`}
+    <div class="note">Each day is the net P&amp;L of trades closed that day, after all charges.</div></div>`;
+  bindAnaTabs();
+  $('#calPrev').onclick = () => { calMonth = months[i - 1]; renderCal(c); };
+  $('#calNext').onclick = () => { calMonth = months[i + 1]; renderCal(c); };
+  V.querySelectorAll('[data-day]').forEach(el => el.onclick = () => daySheet(x.rule, el.dataset.day));
+}
+async function daySheet(r, day) {
+  showSheet('<div class="empty">Loading…</div>', 'day');
+  try {
+    const d = await api('/day?rule=' + encodeURIComponent(r) + '&date=' + day);
+    if (sheetMode !== 'day') return;
+    $('#sheet').innerHTML = `<div class="grab"></div><div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">Rule ${esc(r)} · ${d.trades.length} trade${d.trades.length === 1 ? '' : 's'}</div>
+      <div style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0">${esc(dIST(day + 'T06:00:00'))}</div>
+      <div class="num ${cls(d.net)}" style="font-size:32px;font-weight:700;letter-spacing:-.03em">${signed(d.net)}</div><div class="mu num" style="font-size:13px">Charges ${inr(d.charges)}</div></div>
+      <div class="list">${d.trades.map(p => `<div class="row" style="cursor:default"><div class="r1"><span class="sym">${esc(name(p))}</span><span class="pl num ${cls(p.net)}">${signed(p.net)}</span></div>
+        <div class="r2 num"><span>${esc(p.exit_reason || '')} · ${tIST(p.entry_time)}–${tIST(p.exit_time)}</span><span>${px(p.entry_px)} → ${px(p.exit_px)}</span></div>
+        <div class="r2"><span>${esc(p.source || p.channel || '')}</span><span>Qty ${p.qty}</span></div></div>`).join('')}</div>`;
+  } catch (e) { $('#sheet').innerHTML = `<div class="grab"></div><div class="empty">${esc(e.message)}</div>`; }
+}
+
 /* ---------- signals ---------- */
 async function renderSig() {
   const rows = await api('/signals?limit=150');
@@ -570,7 +640,7 @@ function notifyBlock() {
 async function renderSet() {
   const c = cfg(), theme = store.get('theme') || 'system';
   let err = '', locks = [];
-  try { S = await api('/settings'); rules = Object.keys(S.rules || {}); locks = await api('/locks'); } catch (e) { err = e.message; }
+  try { S = await api('/settings'); rules = Object.keys(S.rules || {}); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
   let h = `<div class="fade"><div class="sec"><span>Connection</span></div>
     <div class="list"><div class="cell"><span>Server</span><input type="text" id="url" value="${esc(c.url)}" autocapitalize="off" spellcheck="false"></div>
     <div class="cell"><span>Key</span><input type="password" id="key" value="${esc(c.key)}" autocapitalize="off" spellcheck="false"></div></div>
@@ -591,9 +661,11 @@ async function renderSet() {
       ${fNum('sizing.max_capital_per_trade_pct', 'Max capital in one trade', '0 = no limit', '%')}</div>
     <div class="sec"><span>Channels</span></div><div class="list">${Object.entries(S.channels).map(([id, v]) => `<div class="cell"><span>${esc(v.name)}</span>${sw('', v.on, `class="chn" data-id="${esc(id)}"`)}</div>`).join('')}</div>
     <div class="sec"><span>Segments</span></div><div class="list">${Object.entries(F.segments).map(([k, v]) => `<div class="cell"><span>${esc(SEG_NAMES[k] || k)}</span>${sw('', v, `class="segm" data-k="${esc(k)}"`)}</div>`).join('')}</div>
-    ${src.length ? `<div class="sec"><span>Source channels</span></div><div class="list">${src.map(n => `<div class="cell"><span>${esc(n)}</span>${sw('', F.sources[n] !== false, `class="srcn" data-n="${esc(n)}"`)}</div>`).join('')}</div><div class="note">Turn a source off to ignore its trades.</div>` : ''}
+    ${Object.entries(S._source_groups || (src.length ? { 'Sources': src } : {})).map(([g, ns]) => `<div class="sec"><span>Sources → ${esc(g)}</span><span>${ns.length}</span></div><div class="list">${ns.map(n => `<div class="cell"><span>${esc(n)}</span>${sw('', F.sources[n] !== false, `class="srcn" data-n="${esc(n)}"`)}</div>`).join('')}</div>`).join('')}
+    <div class="note">Every source from your bot's channel mappings. Turn one off to ignore its trades. A channel above must be on for its sources to trade.</div>
     <div class="sec"><span>Signal filters</span></div><div class="list">
       ${fTime('filters.window_start', 'Take trades from')}${fTime('filters.window_end', 'Take trades until')}
+      ${fTime('filters.mcx_window_start', 'Commodity trades from')}${fTime('filters.mcx_window_end', 'Commodity trades until', 'MCX squares off at 11:15 PM')}
       ${fSw('filters.skip_index_expiry_day', 'Skip index trades on expiry day', 'NIFTY Tuesday, SENSEX Thursday')}
       ${fNum('filters.entry_tolerance_pct', 'Max entry above Buy At', '', '%')}
       ${fNum('filters.premium_min', 'Min premium', '', '₹')}${fNum('filters.premium_max', 'Max premium', '0 = no limit', '₹')}
@@ -607,6 +679,7 @@ async function renderSet() {
       ${fNum('risk.max_drawdown_pct', 'Max drawdown from peak', 'Locks until you unlock with PIN · 0 = off', '%')}
       ${fNum('risk.profit_lock_at', 'Profit lock starts at', 'Day profit · 0 = off', '₹')}
       ${fNum('risk.profit_lock_keep_pct', 'Keep at least', 'Of the day\'s best profit', '%')}
+      ${fSel('risk.profit_lock_action', 'When the profit lock hits', [['stop', 'Stop new trades'], ['exit_all', 'Stop and sell all']])}
       ${fNum('risk.streak_losses', 'Pause after losses in a row', '0 = off')}
       ${fNum('risk.streak_pause_min', 'Pause length', '', 'min')}
       ${fNum('risk.max_open_positions', 'Max open positions', '0 = no limit')}
@@ -622,6 +695,7 @@ async function renderSet() {
       ${fNum('scorecard.min_expectancy', 'Min profit per trade', '', '₹')}${fNum('scorecard.max_dd_pct', 'Max drawdown', '', '%')}
       ${fNum('scorecard.min_profitable_days_pct', 'Min profitable days', '', '%')}${fNum('scorecard.max_losing_streak', 'Max losing streak')}</div>
     <button class="btn" id="saveSet">Save Settings</button>
+    <div class="note">Changes save as soon as you make them.</div>
     <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed to unlock the emergency stop and drawdown lock')}<span class="chev">›</span></div></div>`;
   }
   h += `<div class="sec"><span>Appearance</span></div>
@@ -647,6 +721,14 @@ async function renderSet() {
   $('#addRule').onclick = () => ruleSheet(null);
   $('#pinRow').onclick = pinSheet;
   $('#saveSet').onclick = () => saveSettings(false);
+  // every change saves by itself; a channel switch also switches its segment
+  const SEG_OF = n => /commodity/i.test(n) ? 'COMMODITY' : /equity/i.test(n) ? 'EQUITY' : null;
+  V.querySelectorAll('.chn').forEach(x => x.addEventListener('change', () => {
+    const seg = SEG_OF(S.channels[x.dataset.id].name), m = seg && V.querySelector(`.segm[data-k="${seg}"]`);
+    if (m && x.checked && !m.checked) m.checked = true;
+  }));
+  let saveT = null;
+  V.querySelectorAll('.chn,.segm,.srcn,.rl,[data-p],#ntd').forEach(x => x.addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => saveSettings(true), 350); }));
 }
 function collect() {
   const out = JSON.parse(JSON.stringify({ enabled: S.enabled, capital: S.capital, channels: S.channels, sizing: S.sizing, filters: S.filters, risk: S.risk, scorecard: S.scorecard, notify: S.notify, rules: S.rules }));
@@ -668,7 +750,7 @@ function collect() {
   return out;
 }
 async function saveSettings(quiet) {
-  try { const body = collect(); S = Object.assign(await api('/settings', 'POST', body), { _sources: S._sources, _pin_set: S._pin_set }); toast('Saved'); }
+  try { const body = collect(); S = Object.assign(await api('/settings', 'POST', body), { _sources: S._sources, _source_groups: S._source_groups, _pin_set: S._pin_set }); cache['/settings'] = S; toast('Saved'); }
   catch (e) { toast(e.message); }
 }
 function ruleSheet(n) {
@@ -733,6 +815,7 @@ async function render(first) {
     else if (tab === 'sig') await renderSig();
     else await renderSet();
   } catch (e) {
+    if (e && e.noCache) { V.innerHTML = '<div class="empty" style="padding:70px 0">Loading…</div>'; return; }
     if (tab !== 'set') V.innerHTML = `<div class="list fade"><div class="empty"><b>Not connected</b>${esc(e.message)}</div></div><button class="btn plain" onclick="go('set')">Open Settings</button>`;
   }
 }
@@ -743,11 +826,27 @@ function schedule() {
   if (!every) return;
   timer = setTimeout(async () => { if (!sheetMode || sheetMode === 'pos') await render(false); schedule(); }, every);
 }
-function go(t) {
-  tab = t; closeSheet(); lastPos = null;
+let goSeq = 0;
+async function go(t) {
+  const my = ++goSeq;
+  tab = t; closeSheet(); lastPos = null; clearTimeout(timer);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#title').textContent = TITLES[t]; renderSeg(); scrollTo(0, 0);
-  render(true).then(schedule);
+  cacheOnly = true;                       // show the last known screen instantly...
+  try { await render(true); } finally { cacheOnly = false; }
+  if (my !== goSeq) return;
+  if (t === 'set' && S) {                 // ...settings: refresh quietly, redraw only if something changed and you're not typing
+    const before = JSON.stringify(cache['/settings']);
+    try { await api('/settings'); await api('/locks'); } catch (e) {}
+    if (my === goSeq && JSON.stringify(cache['/settings']) !== before && !V.contains(document.activeElement)) await renderSet();
+    return;
+  }
+  await render(false);                    // ...then bring it up to date
+  if (my === goSeq) schedule();
+}
+function prefetch() {
+  const r = encodeURIComponent(rule);
+  ['/orders?rule=' + r, '/compare', '/signals?limit=150', '/settings', '/locks', '/insights?rule=' + r].forEach((p, i) => setTimeout(() => api(p).catch(() => {}), 300 * i));
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.dataset.t));
 window.__pause = () => { paused = true; clearTimeout(timer); };
@@ -758,7 +857,7 @@ async function boot() {
   if (store.get('arule') == null && rules.length) { store.set('arule', rule || rules[0]); if (window.Native && Native.setAlertRule) Native.setAlertRule(rule || rules[0]); }
   renderSeg();
 }
-boot().then(() => go(cfg().key ? 'pos' : 'set'));
+boot().then(() => { go(cfg().key ? 'pos' : 'set'); if (cfg().key) setTimeout(prefetch, 1500); });
 </script>
 </body>
 </html>

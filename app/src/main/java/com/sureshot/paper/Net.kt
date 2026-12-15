@@ -15,24 +15,32 @@ import javax.net.ssl.X509TrustManager
 object Net {
     fun prefs(ctx: Context) = ctx.getSharedPreferences("cfg", Context.MODE_PRIVATE)
 
+    @Volatile private var factory: javax.net.ssl.SSLSocketFactory? = null
+
+    /** One SSL context for the whole app, so connections are reused (keep-alive) instead of a new handshake per request. */
     private fun pin(ctx: Context, c: HttpsURLConnection) {
-        val tls = ctx.getSharedPreferences("tls", Context.MODE_PRIVATE)
-        val tm = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                val fp = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
-                val saved = tls.getString("pin", null)
-                if (saved == null) tls.edit().putString("pin", fp).apply()
-                else if (saved != fp) throw java.security.cert.CertificateException("Server certificate changed - tap Save & Connect in Settings")
+        val f = factory ?: synchronized(this) {
+            factory ?: run {
+                val tls = ctx.applicationContext.getSharedPreferences("tls", Context.MODE_PRIVATE)
+                val tm = object : X509TrustManager {
+                    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+                    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+                        val fp = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
+                        val saved = tls.getString("pin", null)
+                        if (saved == null) tls.edit().putString("pin", fp).apply()
+                        else if (saved != fp) throw java.security.cert.CertificateException("Server certificate changed - tap Save & Connect in Settings")
+                    }
+                    override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+                }
+                val sc = SSLContext.getInstance("TLS"); sc.init(null, arrayOf(tm), null)
+                sc.socketFactory.also { factory = it }
             }
-            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
         }
-        val sc = SSLContext.getInstance("TLS"); sc.init(null, arrayOf(tm), null)
-        c.sslSocketFactory = sc.socketFactory
+        c.sslSocketFactory = f
         c.setHostnameVerifier { _, _ -> true }
     }
 
-    fun resetPin(ctx: Context) { ctx.getSharedPreferences("tls", Context.MODE_PRIVATE).edit().remove("pin").apply() }
+    fun resetPin(ctx: Context) { ctx.getSharedPreferences("tls", Context.MODE_PRIVATE).edit().remove("pin").apply(); factory = null }
 
     /** Returns {"code":int,"body":string}; code 0 means the server could not be reached. */
     fun request(ctx: Context, method: String, url: String, key: String, body: String): String {
