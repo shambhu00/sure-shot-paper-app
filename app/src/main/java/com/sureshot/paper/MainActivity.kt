@@ -149,7 +149,9 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.setBackgroundColor(Color.TRANSPARENT)
+        if (Build.VERSION.SDK_INT >= 23) web.settings.offscreenPreRaster = true   // smoother scrolling: tiles are drawn before they scroll in
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        web.isVerticalScrollBarEnabled = false
         web.overScrollMode = View.OVER_SCROLL_NEVER
         web.webViewClient = WebViewClient()
         web.addJavascriptInterface(Bridge(), "Native")

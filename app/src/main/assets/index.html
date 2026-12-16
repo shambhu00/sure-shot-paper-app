@@ -27,9 +27,10 @@ body { font-family:'InterV', -apple-system, system-ui, Roboto, sans-serif; font-
 .nav.scrolled { background:var(--bar); border-bottom:.5px solid var(--sep); }
 .nav .top { display:flex; justify-content:space-between; align-items:center; height:22px; font-size:13px; color:var(--label2); }
 .live { display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:12px; letter-spacing:.02em; color:var(--label2); }
-.live i { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(52,199,89,.6); animation:pulse 1.6s infinite; }
-.live.off i { background:var(--label3); animation:none; }
-@keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)} 70%{box-shadow:0 0 0 7px rgba(52,199,89,0)} 100%{box-shadow:0 0 0 0 rgba(52,199,89,0)} }
+.live i { position:relative; width:7px; height:7px; border-radius:50%; background:var(--green); }
+.live i::after { content:''; position:absolute; inset:0; border-radius:50%; background:var(--green); animation:pulse 1.6s infinite; will-change:transform, opacity; }
+.live.off i { background:var(--label3); } .live.off i::after { display:none; }
+@keyframes pulse { 0%{transform:scale(1);opacity:.55} 70%{transform:scale(3);opacity:0} 100%{transform:scale(3);opacity:0} }
 h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px; }
 /* segmented */
 .seg { display:flex; background:var(--fill); border-radius:9px; padding:2px; position:relative; }
@@ -66,9 +67,9 @@ h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px;
 .tag.ok { background:var(--gbg); color:var(--green); } .tag.bad { background:var(--rbg); color:var(--red); }
 /* range bar SL -> target */
 .rng { position:relative; height:4px; border-radius:2px; background:var(--fill); margin:11px 0 2px; }
-.rng .fillbar { position:absolute; top:0; bottom:0; border-radius:2px; transition:left .5s ease, width .5s ease; }
-.rng .dot { position:absolute; top:50%; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; background:var(--label); border:2px solid var(--card); transition:left .5s ease; }
-.rng .stop { position:absolute; top:-3px; width:2px; height:10px; background:var(--red); border-radius:1px; transition:left .5s ease; }
+.rng .fillbar { position:absolute; top:0; bottom:0; border-radius:2px; }
+.rng .dot { position:absolute; top:50%; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; background:var(--label); border:2px solid var(--card); }
+.rng .stop { position:absolute; top:-3px; width:2px; height:10px; background:var(--red); border-radius:1px; }
 .rng .ent { position:absolute; top:-3px; width:2px; height:10px; background:var(--label3); }
 .rlab { display:flex; justify-content:space-between; font-size:11px; color:var(--label3); }
 .empty { padding:28px 20px; text-align:center; color:var(--label2); font-size:15px; }
@@ -131,7 +132,9 @@ svg.spark { display:block; width:100%; height:120px; }
 .cal .d.off { opacity:.45; }
 .legend2 { display:flex; justify-content:center; gap:16px; font-size:12px; color:var(--label2); margin:10px 0 18px; }
 .legend2 i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
-@keyframes fade { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+@keyframes fade { from{opacity:.4} to{opacity:1} }
+.row, .card, .cell { contain: layout paint; }
+button, .tap, .row, .tabs a, .tabs button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 /* v2: locks, meters, emergency stop, analysis */
 .chip { font-size:11px; font-weight:700; letter-spacing:.06em; padding:2px 7px; border-radius:5px; background:rgba(255,149,0,.16); color:var(--orange); margin-right:8px; }
@@ -149,7 +152,7 @@ svg.spark { display:block; width:100%; height:120px; }
 .meter .mt { display:flex; justify-content:space-between; font-size:14px; }
 .meter .mt span:last-child { color:var(--label2); }
 .meter .mb { height:5px; border-radius:3px; background:var(--fill); margin-top:7px; overflow:hidden; }
-.meter .mb i { display:block; height:100%; border-radius:3px; background:var(--green); transition:width .5s ease, background .3s; }
+.meter .mb i { display:block; height:100%; border-radius:3px; background:var(--green); }
 .estop { position:relative; overflow:hidden; display:block; width:100%; border:0; background:var(--rbg); color:var(--red); font:inherit; font-weight:600; font-size:17px; padding:15px; border-radius:12px; margin:4px 0 8px; user-select:none; -webkit-user-select:none; touch-action:none; }
 .estop::before { content:''; position:absolute; left:0; top:0; bottom:0; width:0; background:var(--red); opacity:.22; }
 .estop.holding::before { width:100%; transition:width 2s linear; }
@@ -187,6 +190,8 @@ svg.spark { display:block; width:100%; height:120px; }
 .btn.red { background:#ff3b30; }
 .btn.green { background:#34c759; }
 input.f { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px; border:.5px solid var(--sep); background:var(--fill); color:var(--text); font-size:16px; margin:5px 0; }
+.chk { color: var(--blue); font-weight: 700; font-size: 18px; }
+.cell.on { background: var(--fill); }
 </style>
 </head>
 <body>
@@ -296,13 +301,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const tweens = new WeakMap();
 function tween(el, to, fmt, colorize = true) {
   if (!el) return;
-  const from = el._v ?? to; el._v = to;
-  if (colorize) { el.classList.remove('up', 'dn'); const c = cls(to); if (c) el.classList.add(c); }
-  if (from === to) { el.textContent = fmt(to); return; }
-  const t0 = performance.now(), dur = 450;
-  cancelAnimationFrame(tweens.get(el));
-  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) tweens.set(el, requestAnimationFrame(step)); };
-  tweens.set(el, requestAnimationFrame(step));
+  if (el._v === to && el._t) return;                 // unchanged: don't touch the page
+  el._v = to;
+  const t = fmt(to);
+  if (el._t !== t) { el.textContent = t; el._t = t; }
+  if (colorize) { const c = cls(to); if (el._c !== c) { el.classList.remove('up', 'dn'); if (c) el.classList.add(c); el._c = c; } }
 }
 function flash(el, dir) { if (!el || !dir) return; el.classList.remove('flash-up', 'flash-dn'); void el.offsetWidth; el.classList.add(dir > 0 ? 'flash-up' : 'flash-dn'); setTimeout(() => el.classList.remove('flash-up', 'flash-dn'), 350); }
 
@@ -314,7 +317,7 @@ function renderSeg() {
   const s = $('#seg');
   if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && anaSub === 'cmp')) { s.style.display = 'none'; return; }
   s.style.display = 'flex';
-  s.innerHTML = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">Rule ${esc(r)}</button>`).join('');
+  s.innerHTML = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">${esc(nmOf(r))}</button>`).join('');
   s.querySelectorAll('button').forEach(b => b.onclick = () => { rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); if (tab === 'pos') streamFor(rule); });
 }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 4), { passive: true });
@@ -324,7 +327,7 @@ function setMode(m) { const c = $('#mode'); c.textContent = m === 'live' ? 'LIVE
 /* ---------- locks and risk meters ---------- */
 function lockBanner(l) {
   const until = l.until ? 'Unlocks by itself at ' + tIST(l.until) + (dIST(l.until) !== dIST(new Date().toISOString()) ? ', ' + dIST(l.until) : '') : 'Stays on until you unlock it';
-  return `<div class="lock ${l.kind === 'stale' || l.kind === 'streak' ? 'warn' : ''}"><div class="lt"><b>${esc(l.scope === 'global' ? l.title : l.title + ' · Rule ' + l.scope)}</b>
+  return `<div class="lock ${l.kind === 'stale' || l.kind === 'streak' ? 'warn' : ''}"><div class="lt"><b>${esc(l.scope === 'global' ? l.title : l.title + ' · ' + nmOf(l.scope))}</b>
     <span>${esc(l.reason || '')}</span><span>${esc(until)}</span></div><button data-unlock="${l.id}" data-t="${esc(l.title)}">Unlock</button></div>`;
 }
 function bindUnlocks(root) { root.querySelectorAll('[data-unlock]').forEach(b => b.onclick = ev => { ev.stopPropagation(); unlockSheet(+b.dataset.unlock, b.dataset.t); }); }
@@ -346,7 +349,7 @@ function rangeBar(p) {
   const up = cur >= p.entry_px;
   return `<div class="rng"><div class="fillbar" style="left:${Math.min(e, c)}%;width:${Math.abs(c - e)}%;background:${up ? 'var(--green)' : 'var(--red)'}"></div>
     <div class="ent" style="left:${e}%"></div><div class="stop" style="left:${pos(p.stop)}%"></div><div class="dot" style="left:${c}%"></div></div>
-    <div class="rlab num"><span>SL ${px(p.stop)}</span><span>${p.target ? 'Target ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
+    <div class="rlab num"><span>SL ${px(p.stop)}${p.stop_pct != null ? ` (${p.stop_pct >= 0 ? '+' : '−'}${Math.abs(p.stop_pct).toFixed(0)}%)` : ''}</span><span>${p.target ? (p.target_note || 'Target') + ' ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
 }
 function posRow(p, open) {
   const chg = p.mark != null ? (p.mark - p.entry_px) / p.entry_px * 100 : 0;
@@ -387,8 +390,10 @@ window.__push = txt => {
   let d; try { d = JSON.parse(txt); } catch (e) { return; }
   if (d.rule !== rule) return;
   cache['/positions?rule=' + encodeURIComponent(rule)] = d; pushAt = Date.now();
-  setOnline(true); applyPos(d, false);
+  pending = d;
+  if (!pendingRaf) pendingRaf = requestAnimationFrame(() => { pendingRaf = 0; const x = pending; pending = null; if (!online) setOnline(true); if (x) applyPos(x, false); });
 };
+let pending = null, pendingRaf = 0;
 function streamFor(r) {
   if (!(window.Native && Native.streamStart)) return;
   if (r && cfg().key) Native.streamStart(cfg().url.replace(/\/$/, '') + '/stream?rule=' + encodeURIComponent(r), cfg().key);
@@ -396,6 +401,7 @@ function streamFor(r) {
 }
 function applyPos(d, first) {
   setMode(d.mode);
+  if (d.names) { const changed = JSON.stringify(d.names) !== JSON.stringify(NAMES); NAMES = d.names; if (changed) renderSeg(); }
   if (!rule || !rules.includes(rule)) { rules = d.rules; rule = d.rule; renderSeg(); }
   const prev = lastPos; lastPos = d;
   const shape = x => [x.rule, x.open.map(p => p.id).join(), x.closed_today.length, x.locks.map(l => l.id).join()].join('|');
@@ -405,7 +411,7 @@ function applyPos(d, first) {
     const killOn = d.locks.some(l => l.kind === 'kill');
     V.innerHTML = `<div class="fade">
       ${d.locks.map(lockBanner).join('')}
-      <div class="hero"><div class="cap">Today's P&amp;L · Rule ${esc(d.rule)}</div>
+      <div class="hero"><div class="cap">Today's P&amp;L · ${esc(nmOf(d.rule))}</div>
         <div class="big num ${cls(d.day_pnl)}" id="hDay">${signed(d.day_pnl)}</div>
         <div class="pct num ${cls(d.day_pnl)}" id="hPct">${bv ? pct(d.day_pnl / bv * 100) : '0.00%'}</div>
         <div class="split"><div><span>Unrealised</span><b class="num ${cls(d.unrealised)}" id="hU">${signed(d.unrealised)}</b></div>
@@ -414,12 +420,11 @@ function applyPos(d, first) {
       <div class="list" id="openList">${d.open.length ? d.open.map(p => posRow(p, true)).join('') : '<div class="empty"><b>No open positions</b>New trades from your channels open here automatically.</div>'}</div>
       <div class="sec"><span>Closed today (${d.closed_today.length})</span></div>
       <div class="list">${d.closed_today.length ? d.closed_today.map(p => posRow(p, false)).join('') : '<div class="empty">Nothing closed yet today.</div>'}</div>
-      <div class="sec"><span>Risk limits · Rule ${esc(d.rule)}</span></div>
+      <div class="sec"><span>Protection · ${esc(nmOf(d.rule))}</span></div>
       <div class="list meters" id="meters">${meters(d.meters)}</div>
-      ${estopHtml(killOn)}
       <div class="note" style="margin-top:0">P&amp;L is marked at the live bid after brokerage, STT and all charges, the price you would actually get if you sold now.</div></div>`;
     V.querySelectorAll('.row[data-id]').forEach(r => r.onclick = () => openSheet(+r.dataset.id));
-    bindUnlocks(V); bindEstop(d);
+    bindUnlocks(V);
     ['hDay', 'hU', 'hR'].forEach(id => { const el = $('#' + id); if (el) el._v = { hDay: d.day_pnl, hU: d.unrealised, hR: d.realised_today }[id]; });
     V.querySelectorAll('[data-f=pl]').forEach(el => { const p = d.open.concat(d.closed_today).find(x => x.id == el.closest('.row').dataset.id); el._v = p.pnl; });
   } else {
@@ -429,13 +434,16 @@ function applyPos(d, first) {
     for (const p of d.open) {
       const row = V.querySelector(`.row[data-id="${p.id}"]`); if (!row) continue;
       const old = prev.open.find(x => x.id === p.id);
+      if (old && old.mark === p.mark && old.stop === p.stop && old.pnl === p.pnl) continue;   // nothing moved in this row
       const l = row.querySelector('[data-f=ltp]');
       if (old && old.mark !== p.mark) { l.textContent = px(p.mark); flash(l, p.mark - old.mark); }
       tween(row.querySelector('[data-f=pl]'), p.pnl, n => signed(n));
       const chg = (p.mark - p.entry_px) / p.entry_px * 100, c = row.querySelector('[data-f=chg]'); c.textContent = pct(chg); c.className = cls(chg);
-      row.querySelector('[data-f=rng]').innerHTML = rangeBar(p);
+      if (!old || old.stop !== p.stop || old.target !== p.target || Math.abs((old.mark || 0) - (p.mark || 0)) > 0) {
+        const r = row.querySelector('[data-f=rng]'), h = rangeBar(p); if (r._h !== h) { r.innerHTML = h; r._h = h; }
+      }
     }
-    const m = $('#meters'); if (m) m.innerHTML = meters(d.meters);
+    const m = $('#meters'); if (m) { const h = meters(d.meters); if (m._h !== h) { m.innerHTML = h; m._h = h; } }
   }
   if (sheetMode === 'pos') fillSheet();
 }
@@ -446,22 +454,17 @@ function openSheet(id) { sheetId = id; sheetMode = 'pos'; fillSheet(); $('#dim')
 function closeSheet() { sheetId = null; sheetMode = null; $('#dim').classList.remove('show'); $('#sheet').classList.remove('show'); }
 $('#dim').onclick = closeSheet;
 window.__back = () => { if (sheetMode) { closeSheet(); return true; } if (tab !== 'pos') { go('pos'); return true; } return false; };
-function ruleText(p) {
-  if (!p) return '';
-  const a = [`Stop-loss ${p.sl}% below entry`];
-  if (p.tstop) a.push(`exit if not up ${p.tstop[1]}% within ${p.tstop[0]} min`);
-  if (p.be != null) a.push(`stop moves to cost once up ${p.be}%`);
-  if (p.tg) a.push(`once up ${p.ts || 0}%, stop trails ${p.tg}% below the high`);
-  if (p.tgt) a.push(`books at +${p.tgt}%`);
-  a.push('squares off at 3:15 PM');
-  return a.join('; ') + '.';
+function ruleText(A) {
+  if (!A || !A.exit) return 'Retired rule: this trade keeps its stop and squares off at the usual time.';
+  const sl = +A.sl > 0 ? `Stop-loss ${A.sl}% below the buy price` : 'Stop-loss from the channel\'s SL';
+  return `${sl}; ${exitText(A).toLowerCase()}; daily loss stop ${inr(A.daily_loss, 0)}${A.overnight ? '; overnight trades on' : ''}.`;
 }
 function fillSheet() {
   const d = lastPos; if (!d) return;
   const p = d.open.concat(d.closed_today).find(x => x.id === sheetId); if (!p) { closeSheet(); return; }
   const open = p.status === 'OPEN';
   $('#sheet').innerHTML = `<div class="grab"></div>
-    <div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">${esc(p.channel)}${p.source ? ' · ' + esc(p.source) : ''} · Rule ${esc(d.rule)} · ${open ? 'Open' : 'Closed'}</div>
+    <div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">${esc(p.channel)}${p.source ? ' · ' + esc(p.source) : ''} · ${esc(nmOf(d.rule))} · ${open ? 'Open' : 'Closed'}</div>
       <div style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0">${esc(name(p))}</div>
       <div class="num ${cls(p.pnl)}" style="font-size:34px;font-weight:700;letter-spacing:-.03em">${signed(p.pnl)} <span style="font-size:17px">${pct(p.pnl_pct)}</span></div></div>
     ${open ? `<div class="list" style="padding:12px 16px 10px">${rangeBar(p)}</div>` : ''}
@@ -543,7 +546,7 @@ function curve(series) {   // series: [{name, color, byDay}]
   const gc = one && lines[0].pts[lines[0].pts.length - 1] < 0 ? 'var(--red)' : 'var(--green)';
   return `<svg class="spark" style="height:140px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${gc}" stop-opacity=".25"/><stop offset="1" stop-color="${gc}" stop-opacity="0"/></linearGradient></defs>
     <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--sep)" stroke-dasharray="3 3"/>${paths}</svg>
-    ${one ? '' : `<div class="legend">${lines.map(l => `<span><i style="background:${l.color}"></i>Rule ${esc(l.name)}</span>`).join('')}</div>`}
+    ${one ? '' : `<div class="legend">${lines.map(l => `<span><i style="background:${l.color}"></i>${esc(nmOf(l.name))}</span>`).join('')}</div>`}
     <div class="rlab num" style="padding:2px 10px 0"><span>${esc(dIST(days[0]))}</span><span>${esc(dIST(days[days.length - 1]))}</span></div>`;
 }
 function anaTabs() {
@@ -557,24 +560,23 @@ async function renderAna() {
   if (anaSub === 'acc') return renderAcc(c);
   if (anaSub === 'cal') return renderCal(c);
   const sig = c.signals || {}, n = c.rules.length;
+  if (c.names) NAMES = c.names;
   const cards = c.rules.map((x, i) => {
     const st = x.stats, gates = x.scorecard, ready = x.passed === gates.length;
-    return `<div class="card"><div class="ch"><b style="color:${RULE_COLORS[i % RULE_COLORS.length]}">Rule ${esc(x.rule)} ${ready ? '<span class="tag ok">Ready for live</span>' : ''}${x.params.on === false ? ' <span class="tag">Off</span>' : ''}</b>
+    return `<div class="card"><div class="ch"><b style="color:${RULE_COLORS[i % RULE_COLORS.length]}">${esc(nmOf(x.rule))}</b>
         <span class="pl num ${cls(st.net)}">${signed(st.net, 0)}</span></div>
       <div class="mu" style="font-size:13px;margin-top:3px">${esc(ruleText(x.params))}</div>
       <div class="grid3 num"><div><span>Trades</span><b>${st.trades}</b></div><div><span>Win rate</span><b>${st.win_rate}%</b></div><div><span>Profit factor</span><b>${pf(st.profit_factor)}</b></div>
         <div><span>Per trade</span><b class="${cls(st.expectancy)}">${signed(st.expectancy, 0)}</b></div><div><span>Max drawdown</span><b class="dn">${st.max_dd_pct}%</b></div><div><span>Today</span><b class="${cls(x.today)}">${signed(x.today, 0)}</b></div></div>
-      <div class="prog"><i style="width:${(x.passed / gates.length * 100).toFixed(0)}%;background:${ready ? 'var(--green)' : 'var(--blue)'}"></i></div>
-      <div class="mu" style="font-size:12px;margin-top:5px">${x.passed} of ${gates.length} go-live checks passed</div>
-      <div class="gates">${gates.map(g => `<div class="gate"><span class="${g.ok ? 'ok' : 'no'}">${esc(g.name)}</span><span class="num">${esc(g.value)}</span></div>`).join('')}</div></div>`;
+      <div class="mu" style="font-size:12px;margin-top:6px">Funds ${inr(x.params.funds, 0)} · account value ${inr(x.equity, 0)}</div></div>`;
   }).join('');
   V.innerHTML = `<div class="fade">${anaTabs()}
     ${c.locks.filter(l => l.scope === 'global').map(lockBanner).join('')}
-    <div class="sec"><span>Equity, all rules</span></div><div class="list" style="padding:12px 8px 8px">${curve(c.rules.map((x, i) => ({ name: x.rule, color: RULE_COLORS[i % RULE_COLORS.length], byDay: x.stats.by_day })))}</div>
+    <div class="sec"><span>P&amp;L, all accounts</span></div><div class="list" style="padding:12px 8px 8px">${curve(c.rules.map((x, i) => ({ name: x.rule, color: RULE_COLORS[i % RULE_COLORS.length], byDay: x.stats.by_day })))}</div>
     ${cards}
     <div class="list"><div class="kv"><span>Signals filled</span><b class="num">${sig.FILLED || 0}</b></div><div class="kv"><span>Missed (price ran away)</span><b class="num">${sig.MISSED || 0}</b></div>
-      <div class="kv"><span>Skipped by your filters</span><b class="num">${(sig.SKIPPED || 0) + (sig.CANCELLED || 0)}</b></div><div class="kv"><span>Each rule's account</span><b class="num">${inr(c.capital, 0)}</b></div></div>
-    <div class="note">Every rule trades the same signals with its own ${inr(c.capital, 0)} paper account, so the numbers compare like for like. A rule is ready for real money when it passes every check; set the checks in Settings → Go-live checks.</div></div>`;
+      <div class="kv"><span>Skipped</span><b class="num">${(sig.SKIPPED || 0) + (sig.CANCELLED || 0)}</b></div></div>
+    <div class="note">Each account takes the signals from its own channels with its own funds and exit rule.</div></div>`;
   bindAnaTabs(); bindUnlocks(V);
 }
 function groupList(title, rows, unit) {
@@ -587,13 +589,13 @@ async function renderIns() {
   const d = await api('/insights?rule=' + encodeURIComponent(rule));
   const q = d.quality, f = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
   V.innerHTML = `<div class="fade">${anaTabs()}
-    ${d.trades ? `<div class="sec"><span>Trade quality · Rule ${esc(d.rule)} · ${d.trades} trades</span></div>
+    ${d.trades ? `<div class="sec"><span>Trade quality · ${esc(nmOf(d.rule))} · ${d.trades} trades</span></div>
     <div class="list stat num"><div><span>Average best run</span><b class="up">${f(q.avg_best_run_pct)}</b></div><div><span>Average worst dip</span><b class="dn">${f(q.avg_worst_dip_pct)}</b></div>
       <div><span>Given back on winners</span><b>${q.avg_given_back_pct == null ? '—' : q.avg_given_back_pct + '%'}</b></div><div><span>Entry above Buy At</span><b>${f(q.avg_entry_gap_pct)}</b></div>
       <div><span>Charges / gross profit</span><b>${q.charges_share_pct == null ? '—' : q.charges_share_pct + '%'}</b></div><div><span>Closed trades</span><b>${d.trades}</b></div></div>
     <div class="note">Best run is how far trades went in your favour after entry; worst dip how far against. A large "given back" means the trail is loose; a large entry gap means fills are far above the channel's Buy At.</div>
     ${groupList('By source channel', d.by_source)}${groupList('By segment', d.by_segment.map(r => ({ ...r, name: SEG_NAMES[r.name] || r.name })))}${groupList('By time of entry', d.by_time)}${groupList('By weekday', d.by_weekday)}${groupList('By exit reason', d.by_exit)}`
-    : `<div class="list"><div class="empty"><b>No closed trades yet</b>Insights appear once Rule ${esc(d.rule)} has closed trades.</div></div>`}
+    : `<div class="list"><div class="empty"><b>No closed trades yet</b>Insights appear once ${esc(nmOf(d.rule))} has closed trades.</div></div>`}
     ${d.not_taken.length ? `<div class="sec"><span>Signals not taken (all rules)</span></div><div class="list">${d.not_taken.map(r => `<div class="kv"><span>${esc(r.reason)}</span><b class="num">${r.n}</b></div>`).join('')}</div>` : ''}</div>`;
   bindAnaTabs();
 }
@@ -601,7 +603,7 @@ function renderAcc(c) {
   const x = c.rules.find(r => r.rule === rule) || c.rules[0]; if (!x) { V.innerHTML = anaTabs(); bindAnaTabs(); return; }
   const st = x.stats;
   V.innerHTML = `<div class="fade">${anaTabs()}
-    <div class="hero"><div class="cap">Account value · Rule ${esc(x.rule)}</div><div class="big num">${inr(x.equity)}</div>
+    <div class="hero"><div class="cap">Account value · ${esc(nmOf(x.rule))}</div><div class="big num">${inr(x.equity)}</div>
       <div class="pct num ${cls(x.equity - c.capital)}">${signed(x.equity - c.capital)} since start (${pct((x.equity - c.capital) / c.capital * 100)})</div>
       <div class="split"><div><span>Free</span><b class="num">${inr(x.free, 0)}</b></div><div><span>In trades</span><b class="num">${inr(x.deployed, 0)}</b></div></div></div>
     <div class="sec"><span>Equity curve</span></div><div class="list" style="padding:12px 8px 6px">${curve([{ name: x.rule, color: 'var(--green)', byDay: st.by_day }])}</div>
@@ -646,10 +648,10 @@ function renderCal(c) {
     <div class="hero" style="padding:14px 16px"><div class="calhd"><button id="calPrev" ${i <= 0 ? 'disabled' : ''}>‹</button><b>${esc(mName)}</b><button id="calNext" ${i >= months.length - 1 ? 'disabled' : ''}>›</button></div>
       <div class="cal num">${cells}</div>
       <div class="legend2"><span><i style="background:rgba(52,199,89,.7)"></i>Profit day</span><span><i style="background:rgba(255,59,48,.7)"></i>Loss day</span><span>Tap a day for its trades</span></div>
-      <div class="split" style="margin-top:0"><div><span>Month P&amp;L · Rule ${esc(x.rule)}</span><b class="num ${cls(total)}">${signed(total, 0)}</b></div><div><span>Profit / loss days</span><b class="num">${up} / ${dn}</b></div></div></div>
+      <div class="split" style="margin-top:0"><div><span>Month P&amp;L · ${esc(nmOf(x.rule))}</span><b class="num ${cls(total)}">${signed(total, 0)}</b></div><div><span>Profit / loss days</span><b class="num">${up} / ${dn}</b></div></div></div>
     ${inMonth.length ? `<div class="list"><div class="kv"><span>Best day</span><b class="num up">${esc(dIST(best[0] + 'T06:00:00'))} · ${signed(best[1], 0)}</b></div>
       <div class="kv"><span>Worst day</span><b class="num ${cls(worst[1])}">${esc(dIST(worst[0] + 'T06:00:00'))} · ${signed(worst[1], 0)}</b></div>
-      <div class="kv"><span>Average per trading day</span><b class="num ${cls(total)}">${signed(total / inMonth.length, 0)}</b></div></div>` : `<div class="list"><div class="empty">No closed trades in ${esc(mName)} for Rule ${esc(x.rule)}.</div></div>`}
+      <div class="kv"><span>Average per trading day</span><b class="num ${cls(total)}">${signed(total / inMonth.length, 0)}</b></div></div>` : `<div class="list"><div class="empty">No closed trades in ${esc(mName)} for ${esc(nmOf(x.rule))}.</div></div>`}
     <div class="note">Each day is the net P&amp;L of trades closed that day, after all charges.</div></div>`;
   bindAnaTabs();
   $('#calPrev').onclick = () => { calMonth = months[i - 1]; renderCal(c); };
@@ -661,7 +663,7 @@ async function daySheet(r, day) {
   try {
     const d = await api('/day?rule=' + encodeURIComponent(r) + '&date=' + day);
     if (sheetMode !== 'day') return;
-    $('#sheet').innerHTML = `<div class="grab"></div><div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">Rule ${esc(r)} · ${d.trades.length} trade${d.trades.length === 1 ? '' : 's'}</div>
+    $('#sheet').innerHTML = `<div class="grab"></div><div style="padding:0 4px 14px"><div class="mu" style="font-size:13px">${esc(nmOf(r))} · ${d.trades.length} trade${d.trades.length === 1 ? '' : 's'}</div>
       <div style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0">${esc(dIST(day + 'T06:00:00'))}</div>
       <div class="num ${cls(d.net)}" style="font-size:32px;font-weight:700;letter-spacing:-.03em">${signed(d.net)}</div><div class="mu num" style="font-size:13px">Charges ${inr(d.charges)}</div></div>
       <div class="list">${d.trades.map(p => `<div class="row" style="cursor:default"><div class="r1"><span class="sym">${esc(name(p))}</span><span class="pl num ${cls(p.net)}">${signed(p.net)}</span></div>
@@ -703,71 +705,42 @@ function notifyBlock() {
   return `<div class="sec"><span>Notifications</span></div><div class="list">
     <div class="cell">${lab('Phone notifications', 'Alerts even when the app is closed')}${sw('nOn', st.on)}</div>
     ${st.on && !st.allowed ? `<div class="cell tap" id="nPerm">${lab('Notifications are blocked', 'Tap to allow them in Android settings')}<span class="chev">›</span></div>` : ''}
-    <div class="cell">${lab('Trade alerts for')}<select id="nRule"><option value="">All rules</option>${rules.map(r => `<option value="${esc(r)}" ${ar === r ? 'selected' : ''}>Rule ${esc(r)}</option>`).join('')}</select></div>
+    <div class="cell">${lab('Trade alerts for')}<select id="nRule"><option value="">All accounts</option>${rules.map(r => `<option value="${esc(r)}" ${ar === r ? 'selected' : ''}>${esc(nmOf(r))}</option>`).join('')}</select></div>
     ${fSw('notify.fills', 'Buys')}${fSw('notify.exits', 'Sells and P&L')}${fSw('notify.locks', 'Risk locks')}${fSw('notify.health', 'Server and price-feed problems')}${fSw('notify.summary', 'Daily summary at 3:20 PM')}</div>
     <div class="note">The app also warns you if it can't reach the server for a minute during market hours.</div>`;
+}
+let NAMES = {};
+const nmOf = r => NAMES[r] || r;
+const CH_HINT = { '#Premium': 'Index options', '#StockOptions': 'Stock options', '#Commodity': 'Crude, gold, silver…', '#Equity': 'Cash stocks' };
+function exitText(A) {
+  if (A.exit === 'channel') return 'As per channel targets';
+  if (A.exit === 'target') return `Fixed target +${A.tgt}%`;
+  return `Trailing SL · cost at +${A.be}% · trail ${A.tg}% from +${A.ts}%`;
+}
+function accSummary(A) {
+  return `${inr(A.funds, 0)} · ${A.lots} lot${A.lots > 1 ? 's' : ''} · ${exitText(A)}`;
 }
 async function renderSet() {
   const c = cfg(), theme = store.get('theme') || 'system';
   let err = '', locks = [];
-  try { S = await api('/settings'); rules = Object.keys(S.rules || {}); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
+  try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
   let h = `<div class="fade"><div class="sec"><span>Connection</span></div>
     <div class="list"><div class="cell"><span>Server</span><input type="text" id="url" value="${esc(c.url)}" autocapitalize="off" spellcheck="false"></div>
     <div class="cell"><span>Key</span><input type="password" id="key" value="${esc(c.key)}" autocapitalize="off" spellcheck="false"></div></div>
     <button class="btn" id="saveConn">Save &amp; Connect</button>
     ${err ? `<div class="note err">${esc(err)}</div>` : ''}`;
   if (S) {
-    const F = S.filters, src = S._sources || [];
-    h += notifyBlock();
     if (locks.length) h += `<div class="sec"><span>Active locks</span></div>${locks.map(lockBanner).join('')}<div style="height:12px"></div>`;
-    h += `<div class="sec"><span>Account and position size</span></div><div class="list">
-      ${fSw('enabled', 'Paper trading on', 'Off stops new entries; open trades still exit by their rules')}
-      ${fNum('capital', 'Capital per rule', 'Each rule trades its own account of this size', '₹')}
-      ${fSel('sizing.mode', 'Position size', [['risk', 'By risk'], ['fixed', 'Fixed lots'], ['rupees', 'Fixed ₹ per trade']], 'How many lots each trade buys')}
-      ${fNum('sizing.max_loss_per_trade_pct', 'Max loss per trade', 'By-risk sizing: a stop-loss hit loses at most this share of capital', '%')}
-      ${fNum('sizing.fixed_lots', 'Lots per trade', 'Fixed-lots sizing')}
-      ${fNum('sizing.rupees_per_trade', 'Amount per trade', 'Fixed-₹ sizing', '₹')}
-      ${fNum('sizing.max_lots', 'Max lots per trade', '0 = no limit')}
-      ${fNum('sizing.max_capital_per_trade_pct', 'Max capital in one trade', '0 = no limit', '%')}</div>
-    <div class="sec"><span>Channels</span></div><div class="list">${Object.entries(S.channels).map(([id, v]) => `<div class="cell"><span>${esc(v.name)}</span>${sw('', v.on, `class="chn" data-id="${esc(id)}"`)}</div>`).join('')}</div>
-    <div class="sec"><span>Segments</span></div><div class="list">${Object.entries(F.segments).map(([k, v]) => `<div class="cell"><span>${esc(SEG_NAMES[k] || k)}</span>${sw('', v, `class="segm" data-k="${esc(k)}"`)}</div>`).join('')}</div>
-    ${Object.entries(S._source_groups || (src.length ? { 'Sources': src } : {})).map(([g, ns]) => `<div class="sec"><span>Sources → ${esc(g)}</span><span>${ns.length}</span></div><div class="list">${ns.map(n => `<div class="cell"><span>${esc(n)}</span>${sw('', F.sources[n] !== false, `class="srcn" data-n="${esc(n)}"`)}</div>`).join('')}</div>`).join('')}
-    <div class="note">Every source from your bot's channel mappings. Turn one off to ignore its trades. A channel above must be on for its sources to trade.</div>
-    <div class="sec"><span>Signal filters</span></div><div class="list">
-      ${fTime('filters.window_start', 'Take trades from')}${fTime('filters.window_end', 'Take trades until')}
-      ${fTime('filters.mcx_window_start', 'Commodity trades from')}${fTime('filters.mcx_window_end', 'Commodity trades until', 'MCX squares off at 11:15 PM')}
-      ${fSw('filters.skip_index_expiry_day', 'Skip index trades on expiry day', 'NIFTY Tuesday, SENSEX Thursday')}
-      ${fNum('filters.entry_tolerance_pct', 'Max entry above Buy At', '', '%')}
-      ${fNum('filters.premium_min', 'Min premium', '', '₹')}${fNum('filters.premium_max', 'Max premium', '0 = no limit', '₹')}
-      ${fNum('filters.max_spread_pct', 'Max bid-ask spread', '0 = no limit', '%')}
-      ${fNum('filters.max_trades_per_day', 'Max trades per day', 'Per rule · 0 = no limit')}
-      ${fNum('filters.cooldown_after_sl_min', 'Wait after a stop-loss', 'Same instrument', 'min')}
-      <div class="cell">${lab('No-trade days', 'Dates, comma separated, like 2027-01-26')}<input type="text" id="ntd" value="${esc((F.no_trade_days || []).join(', '))}" placeholder="None"></div></div>
-    <div class="sec"><span>Risk and locks</span></div><div class="list">
-      ${fNum('risk.daily_loss_pct', 'Daily loss limit', 'Of capital · 0 = off', '%')}
-      ${fSel('risk.daily_loss_action', 'When it is hit', [['stop', 'Stop new trades'], ['exit_all', 'Stop and sell all']])}
-      ${fNum('risk.max_drawdown_pct', 'Max drawdown from peak', 'Locks until you unlock with PIN · 0 = off', '%')}
-      ${fNum('risk.profit_lock_at', 'Profit lock starts at', 'Day profit · 0 = off', '₹')}
-      ${fNum('risk.profit_lock_keep_pct', 'Keep at least', 'Of the day\'s best profit', '%')}
-      ${fSel('risk.profit_lock_action', 'When the profit lock hits', [['stop', 'Stop new trades'], ['exit_all', 'Stop and sell all']])}
-      ${fNum('risk.streak_losses', 'Pause after losses in a row', '0 = off')}
-      ${fNum('risk.streak_pause_min', 'Pause length', '', 'min')}
-      ${fNum('risk.max_open_positions', 'Max open positions', '0 = no limit')}
-      ${fNum('risk.max_deployed_pct', 'Max capital in trades', '0 = no limit', '%')}
-      ${fNum('risk.source_breaker_sl', 'Mute a source after stop-losses', 'For the rest of the day · 0 = off')}
-      ${fNum('risk.stale_data_sec', 'Pause if prices stop for', '', 'sec')}
-      ${fSw('risk.kill_exits_positions', 'Emergency stop sells open trades')}</div>
-    <div class="sec"><span>Exit rules</span><span id="addRule" style="color:var(--blue);text-transform:none;font-size:15px">Add</span></div>
-    <div class="list">${Object.entries(S.rules).map(([n, r]) => `<div class="cell tap" data-rule="${esc(n)}">${lab('Rule ' + n, ruleText(r))}<span style="display:flex;align-items:center;gap:10px">${sw('', r.on !== false, `class="rl" data-n="${esc(n)}"`)}<span class="chev">›</span></span></div>`).join('')}</div>
-    <div class="note">Tap a rule to change it. Each rule runs as its own paper account on the same signals.</div>
-    <div class="sec"><span>Go-live checks</span></div><div class="list">
-      ${fNum('scorecard.min_trades', 'Min closed trades')}${fNum('scorecard.min_pf', 'Min profit factor')}
-      ${fNum('scorecard.min_expectancy', 'Min profit per trade', '', '₹')}${fNum('scorecard.max_dd_pct', 'Max drawdown', '', '%')}
-      ${fNum('scorecard.min_profitable_days_pct', 'Min profitable days', '', '%')}${fNum('scorecard.max_losing_streak', 'Max losing streak')}</div>
-    <button class="btn" id="saveSet">Save Settings</button>
-    <div class="note">Changes save as soon as you make them.</div>
-    <div class="sec"><span>Live account</span></div><div class="list"><div class="cell tap" id="liveRow">${lab('Angel One', 'Connect, check funds, GO LIVE')}<span class="chev">›</span></div></div>
-    <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed to unlock the emergency stop and drawdown lock')}<span class="chev">›</span></div></div>`;
+    h += `<div class="sec"><span>Paper accounts</span></div>
+      <div class="list">${rules.map(k => `<div class="cell tap" data-acc="${esc(k)}">${lab(S.accounts[k].name, accSummary(S.accounts[k]))}<span class="chev">›</span></div>`).join('')}</div>
+      <div class="note">Each account takes every signal from its own channels and exits by its own rule. Tap one to change it.</div>
+      <div class="sec"><span>Entry rules · all accounts</span></div><div class="list">
+      ${fNum('filters.entry_tolerance_pct', 'Max entry above Buy At', 'Measured from the top of the channel\'s Buy At range. Never buys at or above the first target.', '%')}
+      ${fSw('filters.skip_index_expiry_day', 'Skip index trades on expiry day', 'NIFTY Tuesday, SENSEX Thursday')}</div>
+      <div class="note">No new entries after 3:00 PM, waiting buys are cancelled then (commodity until 11:00 PM). All orders are limit orders with a 1% buffer. A new CE closes an open PE on the same underlying, and the other way round.</div>`;
+    h += notifyBlock();
+    h += `<div class="sec"><span>Live account</span></div><div class="list"><div class="cell tap" id="liveRow">${lab('Angel One', 'Connect, check funds, GO LIVE')}<span class="chev">›</span></div></div>
+    <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed for GO LIVE')}<span class="chev">›</span></div></div>`;
   }
   h += `<div class="sec"><span>Appearance</span></div>
     <div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${['system', 'light', 'dark'].map(t => `<button data-th="${t}" class="${t === theme ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div></div>
@@ -787,82 +760,93 @@ async function renderSet() {
   $('#nOn').onchange = e => { if (window.Native && Native.setNotify) Native.setNotify(e.target.checked); setTimeout(renderSet, 600); };
   $('#nRule').onchange = e => { store.set('arule', e.target.value); if (window.Native && Native.setAlertRule) Native.setAlertRule(e.target.value); toast('Saved'); };
   if ($('#nPerm')) $('#nPerm').onclick = () => Native.openNotifSettings();
-  V.querySelectorAll('[data-p="notify.fills"],[data-p="notify.exits"],[data-p="notify.locks"],[data-p="notify.health"],[data-p="notify.summary"]').forEach(x => x.onchange = () => saveSettings(true));
-  V.querySelectorAll('.cell[data-rule]').forEach(r => r.onclick = e => { if (e.target.closest('.sw')) return; ruleSheet(r.dataset.rule); });
-  $('#addRule').onclick = () => ruleSheet(null);
-  { const lr = $('#liveRow'); if (lr) lr.onclick = openLive; }
+  V.querySelectorAll('.cell[data-acc]').forEach(r => r.onclick = () => accSheet(r.dataset.acc));
+  $('#liveRow').onclick = openLive;
   $('#pinRow').onclick = pinSheet;
-  $('#saveSet').onclick = () => saveSettings(false);
-  // every change saves by itself; a channel switch also switches its segment
-  const SEG_OF = n => /commodity/i.test(n) ? 'COMMODITY' : /equity/i.test(n) ? 'EQUITY' : null;
-  V.querySelectorAll('.chn').forEach(x => x.addEventListener('change', () => {
-    const seg = SEG_OF(S.channels[x.dataset.id].name), m = seg && V.querySelector(`.segm[data-k="${seg}"]`);
-    if (m && x.checked && !m.checked) m.checked = true;
-  }));
   let saveT = null;
-  V.querySelectorAll('.chn,.segm,.srcn,.rl,[data-p],#ntd').forEach(x => x.addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => saveSettings(true), 350); }));
+  V.querySelectorAll('[data-p]').forEach(x => x.addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => saveSettings(true), 350); }));
 }
 function collect() {
-  const out = JSON.parse(JSON.stringify({ enabled: S.enabled, capital: S.capital, channels: S.channels, sizing: S.sizing, filters: S.filters, risk: S.risk, scorecard: S.scorecard, notify: S.notify, rules: S.rules }));
+  const out = JSON.parse(JSON.stringify({ filters: S.filters, notify: S.notify }));
   V.querySelectorAll('[data-p]').forEach(x => {
     const t = x.dataset.t, v = t === 'bool' ? x.checked : t === 'num' ? (x.value === '' ? 0 : +x.value) : x.value;
     if (t === 'num' && !isFinite(v)) throw new Error('Check the number in "' + x.closest('.cell').querySelector('div').firstChild.textContent + '"');
     setP(out, x.dataset.p, v);
   });
-  V.querySelectorAll('.chn').forEach(x => out.channels[x.dataset.id].on = x.checked);
-  V.querySelectorAll('.segm').forEach(x => out.filters.segments[x.dataset.k] = x.checked);
-  V.querySelectorAll('.srcn').forEach(x => out.filters.sources[x.dataset.n] = x.checked);
-  V.querySelectorAll('.rl').forEach(x => out.rules[x.dataset.n].on = x.checked);
-  const days = $('#ntd').value.split(/[\s,]+/).filter(Boolean);
-  const bad = days.find(d => !/^\d{4}-\d{2}-\d{2}$/.test(d));
-  if (bad) throw new Error('No-trade day "' + bad + '" should look like 2027-01-26');
-  out.filters.no_trade_days = days;
-  if (out.filters.window_start >= out.filters.window_end) throw new Error('"Take trades until" must be after "Take trades from"');
-  if (out.capital < 1000) throw new Error('Capital must be at least ₹1,000');
   return out;
 }
 async function saveSettings(quiet) {
-  try { const body = collect(); S = Object.assign(await api('/settings', 'POST', body), { _sources: S._sources, _source_groups: S._source_groups, _pin_set: S._pin_set }); cache['/settings'] = S; toast('Saved'); }
+  try { const body = collect(); S = Object.assign(await api('/settings', 'POST', body), { _pin_set: S._pin_set }); cache['/settings'] = S; toast('Saved'); }
   catch (e) { toast(e.message); }
 }
-function ruleSheet(n) {
-  const r = n ? S.rules[n] : { sl: 25, ts: 15, tg: 10, tgt: 100, on: true };
-  const v = x => x == null ? '' : x;
-  const row = (id, label, val, sub) => `<div class="cell">${lab(label, sub)}<input type="number" inputmode="decimal" id="${id}" value="${esc(v(val))}" placeholder="Off"></div>`;
-  showSheet(`<div style="padding:0 4px 12px"><div style="font-size:22px;font-weight:700">${n ? 'Rule ' + esc(n) : 'New rule'}</div>
-      <div class="mu" style="font-size:14px;margin-top:4px">Leave a box empty to switch that part off. Percentages are of the entry price.</div></div>
-    <div class="list">${n ? '' : `<div class="cell"><span>Name</span><input type="text" id="rN" maxlength="16" placeholder="e.g. B" autocapitalize="characters"></div>`}
-      ${row('rSl', 'Stop-loss (%)', r.sl, 'Below entry')}
-      ${row('rTgt', 'Target (%)', r.tgt, 'Sells at this gain')}
-      ${row('rBe', 'Move stop to cost at (%)', r.be, 'Gain that makes the trade risk-free')}
-      ${row('rTs', 'Start trailing at (%)', r.ts, 'Gain before the trail begins')}
-      ${row('rTg', 'Trail distance (%)', r.tg, 'Stop stays this far below the high')}
-      ${row('rTm', 'No-move exit after (min)', r.tstop ? r.tstop[0] : null, 'Sell if the trade hasn\'t moved…')}
-      ${row('rTp', '…by at least (%)', r.tstop ? r.tstop[1] : null, '')}</div>
-    <div class="note err" id="rErr" style="margin:-12px 4px 12px"></div>
-    <button class="btn" id="rSave">${n ? 'Save Rule' : 'Add Rule'}</button>
-    ${n && Object.keys(S.rules).length > 1 ? '<button class="btn ghost" id="rDel">Delete Rule</button>' : ''}`, 'rule');
-  const num = id => { const x = $('#' + id).value.trim(); return x === '' ? null : +x; };
-  $('#rSave').onclick = async () => {
-    const name = n || ($('#rN').value || '').trim();
-    const R = { sl: num('rSl'), on: r.on !== false };
-    if (!name) return $('#rErr').textContent = 'Give the rule a name.';
-    if (!n && S.rules[name]) return $('#rErr').textContent = 'A rule with that name exists.';
-    if (!(R.sl >= 1 && R.sl <= 90)) return $('#rErr').textContent = 'Stop-loss must be between 1 and 90%.';
-    if (num('rTgt') != null) R.tgt = num('rTgt');
-    if (num('rBe') != null) R.be = num('rBe');
-    if (num('rTg') != null) { R.tg = num('rTg'); R.ts = num('rTs') || 0; }
-    if ((num('rTm') == null) !== (num('rTp') == null)) return $('#rErr').textContent = 'Fill both no-move boxes, or leave both empty.';
-    if (num('rTm') != null) R.tstop = [num('rTm'), num('rTp')];
-    const rulesNew = Object.assign({}, S.rules, { [name]: R });
-    try { S = Object.assign(await api('/settings', 'POST', { rules: rulesNew }), { _sources: S._sources, _pin_set: S._pin_set }); rules = Object.keys(S.rules); closeSheet(); toast('Rule saved'); renderSet(); }
-    catch (e) { $('#rErr').textContent = e.message; }
+/* one account's settings */
+function accSheet(k) {
+  const A = JSON.parse(JSON.stringify(S.accounts[k]));
+  const num = (id, label, val, sub, unit) => `<div class="cell">${lab(label + (unit ? ' (' + unit + ')' : ''), sub)}<input type="number" inputmode="decimal" id="${id}" value="${esc(val ?? '')}"></div>`;
+  const draw = () => {
+    const ex = A.exit;
+    showSheet(`<div style="padding:0 4px 10px"><div style="font-size:22px;font-weight:700">${esc(A.name)}</div>
+      <div class="mu" style="font-size:14px;margin-top:4px">Every signal from the ticked channels is taken. These rules decide size and exits.</div></div>
+    <div class="list">
+      <div class="cell"><span>Name</span><input type="text" id="aName" maxlength="16" value="${esc(A.name)}"></div>
+      ${num('aFunds', 'Funds', A.funds, 'Paper money in this account', '₹')}
+      ${num('aLots', 'Lots per trade', A.lots, 'Example: 3 lots of NIFTY = 195 qty')}</div>
+    <div class="sec"><span>Channels</span></div>
+    <div class="list">${Object.entries(S.channels).map(([id, v]) => `<div class="cell">${lab(v.name, CH_HINT[v.name] || '')}${sw('', (A.channels || {})[id], `class="ach" data-id="${esc(id)}"`)}</div>`).join('')}</div>
+    <div class="sec"><span>Protection</span></div>
+    <div class="list">
+      ${num('aLoss', 'Daily loss stop', A.daily_loss, 'Counts booked + open loss + charges. When hit, all open trades are sold and no new trades today. 0 = off', '₹')}
+      ${num('aSl', 'Stop-loss', A.sl, '0 = the channel\'s SL. Example: 20 → buy ₹100, sold if it falls to ₹80', '%')}
+      <div class="cell">${lab('Overnight trades', 'BTST / positional calls held overnight. A gap next morning can jump past the stop-loss.')}${sw('aOn', A.overnight)}</div>
+      <div class="cell">${lab('Profit lock', 'After the day\'s profit reaches the amount below, stop new trades if it falls back to the share you keep')}${sw('aPl', A.profit_lock)}</div>
+      ${A.profit_lock ? num('aPlAt', 'Profit lock starts at', A.pl_at, '', '₹') + num('aPlKeep', 'Keep at least', A.pl_keep, 'Of the day\'s best profit', '%') : ''}</div>
+    <div class="sec"><span>Exit rule</span></div>
+    <div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">
+      ${[['trail', 'Trailing SL'], ['channel', 'As per channel'], ['target', 'Fixed target']].map(([v, t]) => `<button data-ex="${v}" class="${ex === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+    ${ex === 'trail' ? num('aBe', 'Move stop to cost at', A.be, 'Once the trade is up this much, it can\'t turn into a loss', '%')
+        + num('aTs', 'Start trailing at', A.ts, 'Trailing begins at this gain', '%')
+        + num('aTg', 'Trail gap', A.tg, 'The stop stays this far below the highest price reached', '%') : ''}
+    ${ex === 'target' ? num('aTgt', 'Book profit at', A.tgt, 'The whole trade is sold at this gain', '%') : ''}
+    </div>
+    <div class="note" id="aEx" style="margin-top:-8px">${exampleText(A)}</div>
+    <div class="note err" id="aErr" style="margin:-6px 4px 12px"></div>
+    <button class="btn" id="aSave">Save ${esc(A.name)}</button>`, 'acc');
+    const rd = () => {
+      A.name = $('#aName').value.trim(); A.funds = +$('#aFunds').value; A.lots = +$('#aLots').value;
+      A.daily_loss = +$('#aLoss').value; A.sl = +$('#aSl').value; A.overnight = $('#aOn').checked; A.profit_lock = $('#aPl').checked;
+      if ($('#aPlAt')) { A.pl_at = +$('#aPlAt').value; A.pl_keep = +$('#aPlKeep').value; }
+      if ($('#aBe')) { A.be = +$('#aBe').value; A.ts = +$('#aTs').value; A.tg = +$('#aTg').value; }
+      if ($('#aTgt')) A.tgt = +$('#aTgt').value;
+      A.channels = {}; document.querySelectorAll('.ach').forEach(x => A.channels[x.dataset.id] = x.checked);
+    };
+    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { rd(); A.exit = b.dataset.ex; draw(); });
+    $('#aPl').onchange = () => { rd(); draw(); };
+    document.querySelectorAll('#sheet input').forEach(x => x.addEventListener('input', () => { try { rd(); $('#aEx').innerHTML = exampleText(A); } catch (e) {} }));
+    $('#aSave').onclick = async () => {
+      rd();
+      const all = Object.assign({}, S.accounts, { [k]: A });
+      try { S = Object.assign(await api('/settings', 'POST', { accounts: all }), { _pin_set: S._pin_set }); cache['/settings'] = S; NAMES[k] = A.name; closeSheet(); toast('Saved'); renderSet(); }
+      catch (e) { $('#aErr').textContent = e.message; }
+    };
   };
-  if ($('#rDel')) $('#rDel').onclick = async () => {
-    const rulesNew = Object.assign({}, S.rules); delete rulesNew[n];
-    try { S = Object.assign(await api('/settings', 'POST', { rules: rulesNew }), { _sources: S._sources, _pin_set: S._pin_set }); rules = Object.keys(S.rules); if (rule === n) { rule = rules[0]; store.set('rule', rule); } closeSheet(); toast('Rule deleted'); renderSet(); }
-    catch (e) { $('#rErr').textContent = e.message; }
-  };
+  draw();
+}
+function exampleText(A) {
+  const lot = 65, q = (A.lots || 1) * lot, b = 100;
+  const slTxt = +A.sl > 0 ? `the stop is ₹${(b * (1 - A.sl / 100)).toFixed(0)} (−${A.sl}%), so the most this trade can lose is about ${inr(q * b * A.sl / 100, 0)}`
+    : 'the stop is the channel\'s SL from the call';
+  let ex = '';
+  if (A.exit === 'trail') {
+    const be = +A.be, ts = +A.ts, tg = +A.tg, top = 150;
+    ex = `At ₹${(b * (1 + be / 100)).toFixed(0)} (+${be}%) the stop moves to ₹${b}, so no loss. From ₹${(b * (1 + ts / 100)).toFixed(0)} (+${ts}%) it trails ${tg}% below the high: if the price runs to ₹${top}, the stop is ₹${(top * (1 - tg / 100)).toFixed(0)}, and a fall back there sells with +${(top * (1 - tg / 100) - b).toFixed(0)}% profit.`;
+  } else if (A.exit === 'channel') {
+    ex = A.lots >= 3 ? `With ${A.lots} lots, one lot is sold at each channel target (the rest at the last). After the first target, the stop on the rest moves to ₹${b}.`
+      : A.lots == 2 ? `With 2 lots, one is sold at T1 and one at the last target. After T1 the stop on the other moves to ₹${b}.`
+      : 'With 1 lot, the whole trade is sold at the channel\'s highest target.';
+  } else {
+    ex = `The whole trade is sold at ₹${(b * (1 + A.tgt / 100)).toFixed(0)} (+${A.tgt}%).`;
+  }
+  return `<b>Example</b>: buy at ₹${b} (${A.lots || 1} lot${A.lots > 1 ? 's' : ''} of NIFTY = ${q} qty): ${slTxt}. ${ex}`;
 }
 function pinSheet() {
   const has = S._pin_set;
@@ -882,6 +866,7 @@ function pinSheet() {
 async function openLive() {
   showSheet('<div class="empty" style="padding:40px">Loading…</div>', 'live');
   let L; try { L = await api('/live'); } catch (e) { showSheet(`<div class="empty"><b>Not connected</b>${esc(e.message)}</div>`, 'live'); return; }
+  if (L.names) NAMES = Object.assign(NAMES, L.names);
   const st = L.state, f = L.funds || {}, lg = L.login || {};
   const badge = st === 'live' ? '<span class="tag bad">LIVE · real money</span>' : st === 'ready' ? '<span class="tag ok">READY · dry run</span>' : '<span class="tag">NOT CONNECTED</span>';
   let h = `<h3 style="margin:4px 0 10px">Angel One live account</h3><div class="list"><div class="livebox">${badge}`;
@@ -889,13 +874,15 @@ async function openLive() {
     h += lg.ok ? `<div class="sub" style="margin-top:10px">Available funds</div><div class="livebig num">${inr(f.available)}</div>
         <div class="sub">Client ${esc(L.client_id)} · updated ${f.at ? tIST(f.at) : '—'}</div>`
       : `<div style="margin-top:10px;color:#ff3b30">Login failed: ${esc(lg.error || 'waiting for first login…')}</div>`;
-    if (L.cfg && L.cfg.rule) h += `<div class="sub" style="margin-top:8px">${st === 'live' ? 'Following' : 'Dry run follows'} Rule ${esc(L.cfg.rule)}${st === 'live' ? ` · ${L.cfg.lots} lot(s) · daily loss limit ${inr(L.cfg.daily_loss)}` : ''}</div>`;
+    if (L.cfg && L.cfg.rule) h += `<div class="sub" style="margin-top:8px">${st === 'live' ? 'Following' : 'Dry run follows'} ${esc(nmOf(L.cfg.rule))} · its channels, lots, stop-loss, exits and daily loss stop</div>`;
   } else h += '<div class="sub" style="margin-top:10px">Enter your Angel One trading API details once. They are stored only on your server, never in the app or in chat.</div>';
   h += '</div></div>';
-  if (st === 'live') h += `<button class="btn red" id="lvStop">STOP LIVE</button>`;
+  if (st === 'live') h += `<button class="estop" id="lvEm">Hold for emergency stop</button>
+      <div class="sub2">Hold 2 seconds: stops live trading now and sells every open live position.</div>
+      <button class="btn plain" id="lvStop">STOP LIVE</button>`;
   else if (L.creds_set && lg.ok) {
-    h += `<div class="sec"><span>Dry run</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(r)}</button>`).join('')}</div></div></div>
-      <div class="note">Pick a rule to rehearse: every real order it would place is built and logged below, but nothing is sent.</div>
+    h += `<div class="sec"><span>Dry run</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(nmOf(r))}</button>`).join('')}</div></div></div>
+      <div class="note">Pick an account to rehearse: every real order it would place is built and logged below, but nothing is sent.</div>
       <button class="btn green" id="lvGo">GO LIVE</button>`;
   }
   const today = (L.today || []).filter(o => o.kind);
@@ -917,6 +904,16 @@ async function openLive() {
   };
   document.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => { try { await api('/live/dryrun', 'POST', { rule: b.dataset.dr }); openLive(); } catch (e) { toast(e.message); } });
   if ($('#lvGo')) $('#lvGo').onclick = () => goLive(L);
+  if ($('#lvEm')) {
+    const b = $('#lvEm'); let h = null;
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); b.classList.add('holding'); b.textContent = 'Keep holding…';
+      h = setTimeout(async () => { h = null; b.textContent = 'Stopping…';
+        try { await api('/live/stop', 'POST', { exit: true }); toast('Emergency stop: live trading stopped, selling open positions'); } catch (err) { toast(err.message); }
+        openLive(); }, 2000);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (h) { clearTimeout(h); h = null; b.classList.remove('holding'); b.textContent = 'Hold for emergency stop'; } }));
+  }
   if ($('#lvStop')) $('#lvStop').onclick = () => {
     showSheet(`<h3>Stop live trading?</h3><div class="note">New real trades stop now. The app goes back to dry run.</div>
       <button class="btn red" id="s1">Stop and sell open live positions</button><button class="btn plain" id="s2">Stop, keep open positions</button>`, 'live');
@@ -925,19 +922,17 @@ async function openLive() {
   };
 }
 function goLive(L) {
-  showSheet(`<h3>GO LIVE with real money</h3><div class="note">Nothing is pre-selected. From the moment you confirm, the chosen rule's trades are placed in your Angel One account with limit orders and a backup stop-loss at Angel.</div>
-    <div class="sec"><span>Rule</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-gr="${esc(r)}">${esc(r)}</button>`).join('')}</div></div></div>
-    <div class="list"><div class="livebox"><input class="f" id="gLots" placeholder="Lots per trade (1-10)" inputmode="numeric">
-    <input class="f" id="gLoss" placeholder="Daily loss limit in ₹ (e.g. 5000)" inputmode="numeric">
-    <input class="f" id="gPin" placeholder="App PIN" type="password" inputmode="numeric"><div id="gErr" style="color:#ff3b30;font-size:13px"></div></div></div>
+  showSheet(`<h3>GO LIVE with real money</h3><div class="note">Nothing is pre-selected. Pick the paper account to copy: from the moment you confirm, its trades are placed in your Angel One account with the same channels, lots, stop-loss, exit rule and daily loss stop. Changing that account later changes live too.</div>
+    <div class="sec"><span>Account</span></div><div class="list">${L.rules.map(r => `<div class="cell tap" data-gr="${esc(r)}">${lab(nmOf(r), S && S.accounts && S.accounts[r] ? accSummary(S.accounts[r]) : '')}<span class="chk"></span></div>`).join('')}</div>
+    <div class="list"><div class="livebox"><input class="f" id="gPin" placeholder="App PIN" type="password" inputmode="numeric"><div id="gErr" style="color:#ff3b30;font-size:13px"></div></div></div>
     <div class="note">Available funds: ${inr((L.funds || {}).available)}</div>
     <button class="btn red" id="gGo">Confirm GO LIVE</button><button class="btn plain" id="gNo">Cancel</button>`, 'live');
   let pick = '';
-  document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => { pick = b.dataset.gr; document.querySelectorAll('[data-gr]').forEach(x => x.classList.toggle('on', x === b)); });
+  document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => { pick = b.dataset.gr; document.querySelectorAll('[data-gr]').forEach(x => { x.classList.toggle('on', x === b); x.querySelector('.chk').textContent = x === b ? '✓' : ''; }); });
   $('#gNo').onclick = openLive;
   $('#gGo').onclick = async () => {
-    if (!pick) { $('#gErr').textContent = 'Choose a rule'; return; }
-    try { await api('/live/start', 'POST', { rule: pick, lots: +$('#gLots').value, daily_loss: +$('#gLoss').value, app_pin: $('#gPin').value }); toast('LIVE trading started'); openLive(); }
+    if (!pick) { $('#gErr').textContent = 'Choose an account'; return; }
+    try { await api('/live/start', 'POST', { rule: pick, app_pin: $('#gPin').value }); toast('LIVE trading started'); openLive(); }
     catch (e) { $('#gErr').textContent = e.message; }
   };
 }
@@ -980,7 +975,7 @@ async function go(t) {
   if (t === 'set' && S) {                 // ...settings: refresh quietly, redraw only if something changed and you're not typing
     const before = JSON.stringify(cache['/settings']);
     try { await api('/settings'); await api('/locks'); } catch (e) {}
-    if (my === goSeq && JSON.stringify(cache['/settings']) !== before && !V.contains(document.activeElement)) await renderSet();
+    if (my === goSeq && (!$('#saveConn') || (JSON.stringify(cache['/settings']) !== before && !V.contains(document.activeElement)))) await renderSet();
     return;
   }
   lastHtml = '';
