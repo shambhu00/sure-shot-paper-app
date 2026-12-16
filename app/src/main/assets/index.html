@@ -24,7 +24,7 @@ body { font-family:'InterV', -apple-system, system-ui, Roboto, sans-serif; font-
 .num { font-variant-numeric:tabular-nums; }
 /* header */
 .nav { position:sticky; top:0; z-index:20; background:var(--bg); padding:12px 20px 8px; transition:background .2s; }
-.nav.scrolled { background:var(--bar); backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px); border-bottom:.5px solid var(--sep); }
+.nav.scrolled { background:var(--bar); border-bottom:.5px solid var(--sep); }
 .nav .top { display:flex; justify-content:space-between; align-items:center; height:22px; font-size:13px; color:var(--label2); }
 .live { display:inline-flex; align-items:center; gap:6px; font-weight:600; font-size:12px; letter-spacing:.02em; color:var(--label2); }
 .live i { width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 0 0 rgba(52,199,89,.6); animation:pulse 1.6s infinite; }
@@ -74,8 +74,7 @@ h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px;
 .empty { padding:28px 20px; text-align:center; color:var(--label2); font-size:15px; }
 .empty b { display:block; color:var(--label); font-size:17px; margin-bottom:4px; }
 /* tab bar */
-.tabs { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:var(--bar); backdrop-filter:saturate(180%) blur(20px);
-  -webkit-backdrop-filter:saturate(180%) blur(20px); border-top:.5px solid var(--sep); padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
+.tabs { position:fixed; left:0; right:0; bottom:0; z-index:30; display:flex; background:var(--bar); border-top:.5px solid var(--sep); padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
 .tabs button { flex:1; border:0; background:none; color:var(--label3); font:inherit; font-size:10px; font-weight:500; display:flex; flex-direction:column; align-items:center; gap:3px; padding:2px 0; }
 :root:not(.dark) .tabs button { color:#999; }
 .tabs button.on, :root:not(.dark) .tabs button.on { color:var(--blue); }
@@ -180,6 +179,14 @@ svg.spark { display:block; width:100%; height:120px; }
 .pin { font-size:28px; letter-spacing:.4em; text-align:center; width:100%; border:0; background:var(--card); color:var(--label); border-radius:12px; padding:14px; outline:none; margin-bottom:14px; font-family:inherit; }
 .btn.red { background:var(--red); }
 .btn.ghost { background:none; color:var(--red); }
+.offbar { margin:4px 0 10px; padding:9px 12px; border-radius:10px; background:var(--fill); font-size:13px; color:var(--sub); }
+.offbar b { color:var(--text); }
+.ordh { display:flex; justify-content:space-between; }
+.livebox { padding:14px; }
+.livebig { font-size:28px; font-weight:700; letter-spacing:-.5px; }
+.btn.red { background:#ff3b30; }
+.btn.green { background:#34c759; }
+input.f { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px; border:.5px solid var(--sep); background:var(--fill); color:var(--text); font-size:16px; margin:5px 0; }
 </style>
 </head>
 <body>
@@ -239,17 +246,47 @@ function raw(method, path, body) {
   return fetch(c.url + path, { method, headers: { 'X-Key': c.key, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
     .then(async r => ({ code: r.status, body: await r.text() })).catch(e => ({ code: 0, body: e.message }));
 }
-const cache = {}; let cacheOnly = false;
+const cache = {}; let cacheOnly = false, offlineAt = null;
+(function loadSaved() {                     // last data seen + the night snapshot saved by the background service
+  try { Object.assign(cache, JSON.parse(localStorage.getItem('cache') || '{}')); } catch (e) {}
+  try {
+    const snap = window.Native && Native.snapshot ? Native.snapshot() : '';
+    if (snap) {
+      const j = JSON.parse(snap), savedAt = (cache['_at'] || '');
+      if (!savedAt || j.at > savedAt) {
+        cache['/compare'] = j.compare; cache['/signals?limit=150'] = j.signals; cache['/settings'] = j.settings; cache['_at'] = j.at;
+        for (const [r, d] of Object.entries(j.rules || {})) { const e = encodeURIComponent(r);
+          cache['/positions?rule=' + e] = d.positions; cache['/orders?rule=' + e] = d.orders; cache['/insights?rule=' + e] = d.insights; }
+      }
+    }
+  } catch (e) {}
+})();
+let saveT = null;
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('cache', JSON.stringify(cache)); } catch (e) {} }, 2000); }
+function nightNote() {
+  const t = new Date(Date.now() + 330 * 60000), m = t.getUTCHours() * 60 + t.getUTCMinutes(), wd = t.getUTCDay();
+  if (m >= 23 * 60 + 35 || m < 7 * 60 || wd === 0 || wd === 6) return 'The server is off for the night. It starts again at about 7:00 AM on trading days.';
+  return 'Can\'t reach the server right now.';
+}
+function offBar() {
+  if (!offlineAt) return '';
+  const at = cache['_at'] ? new Date(cache['_at'] + (cache['_at'].endsWith('Z') ? '' : 'Z')) : null;
+  return `<div class="offbar"><b>Offline</b> · ${at ? 'data from ' + at.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'last saved data'}<br>${esc(nightNote())}</div>`;
+}
 async function api(path, method = 'GET', body = null) {
   if (method === 'GET' && cacheOnly) { if (path in cache) return cache[path]; const e = new Error('no cache'); e.noCache = true; throw e; }
   if (!cfg().key) throw new Error('Add your key in Settings to connect.');
   const r = await raw(method, path, body);
   setOnline(r.code > 0 && r.code < 500 && r.code !== 401);
-  if (r.code === 0) throw new Error("Can't reach the server. Check your internet connection, or the server address in Settings.");
+  if (r.code === 0) {
+    if (method === 'GET' && path in cache) { offlineAt = offlineAt || Date.now(); return cache[path]; }
+    throw new Error(nightNote() + ' Check your internet connection, or the server address in Settings.');
+  }
+  offlineAt = null;
   if (r.code === 401) throw new Error('The key was not accepted. Check it in Settings.');
   let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) {}
   if (r.code >= 400) throw new Error(j.error || ('Server error ' + r.code));
-  if (method === 'GET') cache[path] = j;
+  if (method === 'GET') { cache[path] = j; cache['_at'] = new Date().toISOString(); persist(); }
   return j;
 }
 function setOnline(on) { online = on; $('#live').classList.toggle('off', !on); $('#liveTxt').textContent = on ? 'Live' : 'Offline'; }
@@ -459,18 +496,35 @@ function unlockSheet(id, title) {
 }
 
 /* ---------- orders ---------- */
+let ordSub = 'open';
+function ordRow(o, open) {
+  const st = o.status === 'COMPLETE' ? 'ok' : o.status === 'REJECTED' ? 'bad' : '';
+  return `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.name)}</span>
+    <span class="tag ${st}">${o.status}</span></div>
+    <div class="r2 num"><span>${open ? esc(o.type || '') + ' · ' : tIST(o.time) + ' · '}${esc(o.note || '')}</span>
+    <span>${o.status === 'REJECTED' ? '' : `${o.qty} @ ${px(o.price)}`}${o.trigger ? ` · trg ${px(o.trigger)}` : ''}${o.pnl != null ? ` · <span class="${cls(o.pnl)}">${signed(o.pnl, 0)}</span>` : ''}</span></div></div>`;
+}
 async function renderOrd() {
   const d = await api('/orders?rule=' + encodeURIComponent(rule));
-  if (!d.orders.length) { V.innerHTML = '<div class="list fade"><div class="empty"><b>No orders yet</b>Every paper buy and sell appears here.</div></div>'; return; }
-  let h = '', day = '';
-  for (const o of d.orders) {
-    const dd = dIST(o.time);
-    if (dd !== day) { if (day) h += '</div>'; h += `<div class="sec"><span>${esc(dd)}</span></div><div class="list">`; day = dd; }
-    h += `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.name)}</span>
-      <span class="tag ${o.status === 'COMPLETE' ? 'ok' : 'bad'}">${o.status}</span></div>
-      <div class="r2 num"><span>${tIST(o.time)} · ${esc(o.note || '')}</span><span>${o.status === 'REJECTED' ? '' : `${o.qty} @ ${px(o.price)}`}${o.pnl != null ? ` · <span class="${cls(o.pnl)}">${signed(o.pnl, 0)}</span>` : ''}</span></div></div>`;
+  const open = d.open || [], done = d.orders || [];
+  let h = `<div class="seg" style="margin:6px 0 14px">${[['open', 'Open (' + open.length + ')'], ['done', 'Executed']].map(([k, t]) => `<button data-o="${k}" class="${k === ordSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  if (ordSub === 'open') {
+    h += open.length ? '<div class="list">' + open.map(o => ordRow(o, true)).join('') + '</div><div class="note">Buy limits waiting for price, stop-loss (SL-L) and target orders for open trades. Stops move up as the trail moves.</div>'
+      : '<div class="list"><div class="empty"><b>No open orders</b>Waiting buys, stop-losses and targets appear here.</div></div>';
+  } else if (!done.length) h += '<div class="list"><div class="empty"><b>No orders yet</b>Every executed buy and sell appears here.</div></div>';
+  else {
+    let day = '';
+    for (const o of done) {
+      const dd = dIST(o.time);
+      if (dd !== day) { if (day) h += '</div>'; h += `<div class="sec"><span>${esc(dd)}</span></div><div class="list">`; day = dd; }
+      h += ordRow(o, false);
+    }
+    h += '</div>';
   }
-  V.innerHTML = '<div class="fade">' + h + '</div></div>';
+  if (h === lastHtml && V.dataset.t === 'ord') return;       // nothing changed: don't redraw
+  lastHtml = h; V.dataset.t = 'ord';
+  V.innerHTML = '<div class="fade">' + h + '</div>';
+  V.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { ordSub = b.dataset.o; lastHtml = ''; renderOrd(); });
 }
 
 /* ---------- analysis ---------- */
@@ -712,6 +766,7 @@ async function renderSet() {
       ${fNum('scorecard.min_profitable_days_pct', 'Min profitable days', '', '%')}${fNum('scorecard.max_losing_streak', 'Max losing streak')}</div>
     <button class="btn" id="saveSet">Save Settings</button>
     <div class="note">Changes save as soon as you make them.</div>
+    <div class="sec"><span>Live account</span></div><div class="list"><div class="cell tap" id="liveRow">${lab('Angel One', 'Connect, check funds, GO LIVE')}<span class="chev">›</span></div></div>
     <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed to unlock the emergency stop and drawdown lock')}<span class="chev">›</span></div></div>`;
   }
   h += `<div class="sec"><span>Appearance</span></div>
@@ -735,6 +790,7 @@ async function renderSet() {
   V.querySelectorAll('[data-p="notify.fills"],[data-p="notify.exits"],[data-p="notify.locks"],[data-p="notify.health"],[data-p="notify.summary"]').forEach(x => x.onchange = () => saveSettings(true));
   V.querySelectorAll('.cell[data-rule]').forEach(r => r.onclick = e => { if (e.target.closest('.sw')) return; ruleSheet(r.dataset.rule); });
   $('#addRule').onclick = () => ruleSheet(null);
+  { const lr = $('#liveRow'); if (lr) lr.onclick = openLive; }
   $('#pinRow').onclick = pinSheet;
   $('#saveSet').onclick = () => saveSettings(false);
   // every change saves by itself; a channel switch also switches its segment
@@ -822,7 +878,72 @@ function pinSheet() {
   };
 }
 
+/* ---------- live account ---------- */
+async function openLive() {
+  showSheet('<div class="empty" style="padding:40px">Loading…</div>', 'live');
+  let L; try { L = await api('/live'); } catch (e) { showSheet(`<div class="empty"><b>Not connected</b>${esc(e.message)}</div>`, 'live'); return; }
+  const st = L.state, f = L.funds || {}, lg = L.login || {};
+  const badge = st === 'live' ? '<span class="tag bad">LIVE · real money</span>' : st === 'ready' ? '<span class="tag ok">READY · dry run</span>' : '<span class="tag">NOT CONNECTED</span>';
+  let h = `<h3 style="margin:4px 0 10px">Angel One live account</h3><div class="list"><div class="livebox">${badge}`;
+  if (L.creds_set) {
+    h += lg.ok ? `<div class="sub" style="margin-top:10px">Available funds</div><div class="livebig num">${inr(f.available)}</div>
+        <div class="sub">Client ${esc(L.client_id)} · updated ${f.at ? tIST(f.at) : '—'}</div>`
+      : `<div style="margin-top:10px;color:#ff3b30">Login failed: ${esc(lg.error || 'waiting for first login…')}</div>`;
+    if (L.cfg && L.cfg.rule) h += `<div class="sub" style="margin-top:8px">${st === 'live' ? 'Following' : 'Dry run follows'} Rule ${esc(L.cfg.rule)}${st === 'live' ? ` · ${L.cfg.lots} lot(s) · daily loss limit ${inr(L.cfg.daily_loss)}` : ''}</div>`;
+  } else h += '<div class="sub" style="margin-top:10px">Enter your Angel One trading API details once. They are stored only on your server, never in the app or in chat.</div>';
+  h += '</div></div>';
+  if (st === 'live') h += `<button class="btn red" id="lvStop">STOP LIVE</button>`;
+  else if (L.creds_set && lg.ok) {
+    h += `<div class="sec"><span>Dry run</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(r)}</button>`).join('')}</div></div></div>
+      <div class="note">Pick a rule to rehearse: every real order it would place is built and logged below, but nothing is sent.</div>
+      <button class="btn green" id="lvGo">GO LIVE</button>`;
+  }
+  const today = (L.today || []).filter(o => o.kind);
+  if (today.length) h += `<div class="sec"><span>Today's ${st === 'live' ? 'live' : 'dry-run'} orders</span></div><div class="list">` + today.slice(0, 40).map(o => `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.symbol)}</span><span class="tag ${/SENT|DRY/.test(o.status) ? 'ok' : 'bad'}">${esc(o.status)}</span></div><div class="r2 num"><span>${tIST(o.ts)} · ${esc(o.kind)} · ${esc(o.product)}</span><span>${o.qty} @ ${px(o.price)}${o.trigger ? ' · trg ' + px(o.trigger) : ''}</span></div></div>`).join('') + '</div>';
+  h += `<div class="sec"><span>${L.creds_set ? 'Change' : 'Connect'} account</span></div><div class="list"><div class="livebox">
+    <input class="f" id="cApi" placeholder="Trading API key" autocomplete="off" autocapitalize="off">
+    <input class="f" id="cCli" placeholder="Client ID (e.g. B123456)" autocomplete="off" autocapitalize="characters">
+    <input class="f" id="cPin" placeholder="Angel login PIN" type="password" inputmode="numeric" autocomplete="off">
+    <input class="f" id="cTotp" placeholder="TOTP secret (long code from Enable TOTP)" type="password" autocomplete="off" autocapitalize="characters">
+    ${S && S._pin_set ? '<input class="f" id="cApp" placeholder="App PIN" type="password" inputmode="numeric">' : ''}
+    <div id="cErr" style="color:#ff3b30;font-size:13px"></div></div></div>
+    <button class="btn plain" id="cSave">Save and connect</button>
+    <div class="note">The API key must have static IP 35.253.225.194 registered on smartapi.angelbroking.com. Ready = funds show above.</div>`;
+  showSheet(h, 'live');
+  $('#cSave').onclick = async () => {
+    try { await api('/live/creds', 'POST', { api_key: $('#cApi').value, client_id: $('#cCli').value, pin: $('#cPin').value, totp_secret: $('#cTotp').value, app_pin: $('#cApp') ? $('#cApp').value : '' });
+      toast('Saved. Logging in…'); setTimeout(openLive, 6000); }
+    catch (e) { $('#cErr').textContent = e.message; }
+  };
+  document.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => { try { await api('/live/dryrun', 'POST', { rule: b.dataset.dr }); openLive(); } catch (e) { toast(e.message); } });
+  if ($('#lvGo')) $('#lvGo').onclick = () => goLive(L);
+  if ($('#lvStop')) $('#lvStop').onclick = () => {
+    showSheet(`<h3>Stop live trading?</h3><div class="note">New real trades stop now. The app goes back to dry run.</div>
+      <button class="btn red" id="s1">Stop and sell open live positions</button><button class="btn plain" id="s2">Stop, keep open positions</button>`, 'live');
+    const stop = async ex => { try { await api('/live/stop', 'POST', { exit: ex }); toast('Live trading stopped'); openLive(); } catch (e) { toast(e.message); } };
+    $('#s1').onclick = () => stop(true); $('#s2').onclick = () => stop(false);
+  };
+}
+function goLive(L) {
+  showSheet(`<h3>GO LIVE with real money</h3><div class="note">Nothing is pre-selected. From the moment you confirm, the chosen rule's trades are placed in your Angel One account with limit orders and a backup stop-loss at Angel.</div>
+    <div class="sec"><span>Rule</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-gr="${esc(r)}">${esc(r)}</button>`).join('')}</div></div></div>
+    <div class="list"><div class="livebox"><input class="f" id="gLots" placeholder="Lots per trade (1-10)" inputmode="numeric">
+    <input class="f" id="gLoss" placeholder="Daily loss limit in ₹ (e.g. 5000)" inputmode="numeric">
+    <input class="f" id="gPin" placeholder="App PIN" type="password" inputmode="numeric"><div id="gErr" style="color:#ff3b30;font-size:13px"></div></div></div>
+    <div class="note">Available funds: ${inr((L.funds || {}).available)}</div>
+    <button class="btn red" id="gGo">Confirm GO LIVE</button><button class="btn plain" id="gNo">Cancel</button>`, 'live');
+  let pick = '';
+  document.querySelectorAll('[data-gr]').forEach(b => b.onclick = () => { pick = b.dataset.gr; document.querySelectorAll('[data-gr]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#gNo').onclick = openLive;
+  $('#gGo').onclick = async () => {
+    if (!pick) { $('#gErr').textContent = 'Choose a rule'; return; }
+    try { await api('/live/start', 'POST', { rule: pick, lots: +$('#gLots').value, daily_loss: +$('#gLoss').value, app_pin: $('#gPin').value }); toast('LIVE trading started'); openLive(); }
+    catch (e) { $('#gErr').textContent = e.message; }
+  };
+}
+
 /* ---------- loop ---------- */
+let lastHtml = '';
 async function render(first) {
   try {
     if (tab === 'pos') await renderPos(first);
@@ -830,6 +951,7 @@ async function render(first) {
     else if (tab === 'ana') await renderAna();
     else if (tab === 'sig') await renderSig();
     else await renderSet();
+    if (offlineAt && !V.querySelector('.offbar')) V.insertAdjacentHTML('afterbegin', offBar());
   } catch (e) {
     if (e && e.noCache) { V.innerHTML = '<div class="empty" style="padding:70px 0">Loading…</div>'; return; }
     if (tab !== 'set') V.innerHTML = `<div class="list fade"><div class="empty"><b>Not connected</b>${esc(e.message)}</div></div><button class="btn plain" onclick="go('set')">Open Settings</button>`;
@@ -848,7 +970,7 @@ function schedule() {
 }
 let goSeq = 0;
 async function go(t) {
-  const my = ++goSeq;
+  const my = ++goSeq; V.dataset.t = '';
   tab = t; closeSheet(); lastPos = null; clearTimeout(timer); streamFor(t === 'pos' ? rule : null);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('#title').textContent = TITLES[t]; renderSeg(); scrollTo(0, 0);
@@ -861,7 +983,10 @@ async function go(t) {
     if (my === goSeq && JSON.stringify(cache['/settings']) !== before && !V.contains(document.activeElement)) await renderSet();
     return;
   }
+  lastHtml = '';
+  const t0 = performance.now();
   await render(false);                    // ...then bring it up to date
+  try { const ms = Math.round(performance.now() - t0); const L = JSON.parse(localStorage.getItem('speed') || '[]'); L.push([t, ms]); localStorage.setItem('speed', JSON.stringify(L.slice(-50))); } catch (e) {}
   if (my === goSeq) schedule();
 }
 function prefetch() {

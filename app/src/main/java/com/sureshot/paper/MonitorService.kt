@@ -103,8 +103,21 @@ class MonitorService : Service() {
     private val loop = object : Runnable {
         override fun run() {
             try { check() } catch (_: Exception) {}
+            try { snapshot() } catch (_: Exception) {}
             handler.postDelayed(this, if (marketHours()) 5000L else 60000L)
         }
+    }
+
+    /** Save everything the app shows before the server sleeps (~23:30-23:40 IST), so the night view works
+     *  even if the app was never opened. Also refreshed every 30 min during the day. */
+    private fun snapshot() {
+        val p = Net.prefs(this)
+        val t = ZonedDateTime.now(ist); val m = t.hour * 60 + t.minute
+        val last = p.getLong("snap_at", 0L); val now = System.currentTimeMillis()
+        val nightWindow = m in (23 * 60 + 28)..(23 * 60 + 40)
+        if (!(marketHours() && (now - last > 30 * 60_000 || (nightWindow && now - last > 4 * 60_000)))) return
+        val (code, body) = Net.get(this, "/snapshot")
+        if (code == 200 && body.length < 3_000_000) p.edit().putString("snap", body).putLong("snap_at", now).apply()
     }
 
     private fun check() {
@@ -115,7 +128,8 @@ class MonitorService : Service() {
         val now = System.currentTimeMillis()
         if (code != 200) {
             if (unreachableSince == 0L) unreachableSince = now
-            if (marketHours() && !warnedUnreachable && now - unreachableSince > 60_000) {
+            val tm = ZonedDateTime.now(ist).let { it.hour * 60 + it.minute }
+            if (marketHours() && tm < 23 * 60 + 30 && !warnedUnreachable && now - unreachableSince > 60_000) {
                 alert(9001, "Can't reach the trading server", "No answer for over a minute. Positions on the server are still managed by its rules; check your connection or the server.", "bad")
                 warnedUnreachable = true
             }

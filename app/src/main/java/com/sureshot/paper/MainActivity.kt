@@ -91,6 +91,9 @@ class MainActivity : Activity() {
         fun streamStop() { streamGen++ }
 
         @JavascriptInterface
+        fun snapshot(): String = Net.prefs(this@MainActivity).getString("snap", "") ?: ""
+
+        @JavascriptInterface
         fun version(): String = try { "v" + packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
 
         /** Which rule's trade alerts to show ("" = all rules). */
