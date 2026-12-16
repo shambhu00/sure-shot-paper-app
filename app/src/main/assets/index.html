@@ -455,9 +455,9 @@ function closeSheet() { sheetId = null; sheetMode = null; $('#dim').classList.re
 $('#dim').onclick = closeSheet;
 window.__back = () => { if (sheetMode) { closeSheet(); return true; } if (tab !== 'pos') { go('pos'); return true; } return false; };
 function ruleText(A) {
-  if (!A || !A.exit) return 'Retired rule: this trade keeps its stop and squares off at the usual time.';
-  const sl = +A.sl > 0 ? `Stop-loss ${A.sl}% below the buy price` : 'Stop-loss from the channel\'s SL';
-  return `${sl}; ${exitText(A).toLowerCase()}; daily loss stop ${inr(A.daily_loss, 0)}${A.overnight ? '; overnight trades on' : ''}.`;
+  if (!A || !A.segs) return 'Retired rule: this trade keeps its stop and squares off at the usual time.';
+  const on = SEGS.filter(([k]) => (A.segs[k] || {}).on).map(([k, n]) => `${n}: ${segLine(A.segs[k])}`);
+  return (on.length ? on.join('. ') : 'No segment on') + `. Daily loss stop ${inr(A.daily_loss, 0)}${A.overnight ? ', overnight trades on' : ''}.`;
 }
 function fillSheet() {
   const d = lastPos; if (!d) return;
@@ -712,13 +712,16 @@ function notifyBlock() {
 let NAMES = {};
 const nmOf = r => NAMES[r] || r;
 const CH_HINT = { '#Premium': 'Index options', '#StockOptions': 'Stock options', '#Commodity': 'Crude, gold, silver…', '#Equity': 'Cash stocks' };
-function exitText(A) {
-  if (A.exit === 'channel') return 'As per channel targets';
-  if (A.exit === 'target') return `Fixed target +${A.tgt}%`;
-  return `Trailing SL · cost at +${A.be}% · trail ${A.tg}% from +${A.ts}%`;
+const SEGS = [['INDEX', 'Index options', 'NIFTY, SENSEX, BANKNIFTY'], ['STOCK_OPT', 'Stock options', 'Stock CE / PE'], ['COMMODITY', 'Commodity', 'Crude, gold, silver…'], ['EQUITY', 'Equity (cash)', 'Cash stocks']];
+function exitText(G) {
+  if (G.exit === 'channel') return 'As per channel';
+  if (G.exit === 'target') return `Fixed target +${G.tgt}%`;
+  return `Trailing SL (cost +${G.be}%, trail ${G.tg}% from +${G.ts}%)`;
 }
+function segLine(G) { return `${G.lots} lot${G.lots > 1 ? 's' : ''} · ${+G.sl > 0 ? G.sl + '% SL' : 'channel SL'} · ${exitText(G)}`; }
 function accSummary(A) {
-  return `${inr(A.funds, 0)} · ${A.lots} lot${A.lots > 1 ? 's' : ''} · ${exitText(A)}`;
+  const on = SEGS.filter(([k]) => ((A.segs || {})[k] || {}).on).map(([k, n]) => n.replace(' options', '').replace(' (cash)', ''));
+  return `${inr(A.funds, 0)} · ${on.length ? on.join(', ') : 'no segment on'} · loss stop ${inr(A.daily_loss, 0)}`;
 }
 async function renderSet() {
   const c = cfg(), theme = store.get('theme') || 'system';
@@ -733,7 +736,7 @@ async function renderSet() {
     if (locks.length) h += `<div class="sec"><span>Active locks</span></div>${locks.map(lockBanner).join('')}<div style="height:12px"></div>`;
     h += `<div class="sec"><span>Paper accounts</span></div>
       <div class="list">${rules.map(k => `<div class="cell tap" data-acc="${esc(k)}">${lab(S.accounts[k].name, accSummary(S.accounts[k]))}<span class="chev">›</span></div>`).join('')}</div>
-      <div class="note">Each account takes every signal from its own channels and exits by its own rule. Tap one to change it.</div>
+      <div class="note">Each account takes every signal in its segments that are on, with that segment's lots, stop-loss and exit rule. Tap one to change it.</div>
       <div class="sec"><span>Entry rules · all accounts</span></div><div class="list">
       ${fNum('filters.entry_tolerance_pct', 'Max entry above Buy At', 'Measured from the top of the channel\'s Buy At range. Never buys at or above the first target.', '%')}
       ${fSw('filters.skip_index_expiry_day', 'Skip index trades on expiry day', 'NIFTY Tuesday, SENSEX Thursday')}</div>
@@ -780,48 +783,54 @@ async function saveSettings(quiet) {
   catch (e) { toast(e.message); }
 }
 /* one account's settings */
+let openSeg = 'INDEX';
 function accSheet(k) {
   const A = JSON.parse(JSON.stringify(S.accounts[k]));
   const num = (id, label, val, sub, unit) => `<div class="cell">${lab(label + (unit ? ' (' + unit + ')' : ''), sub)}<input type="number" inputmode="decimal" id="${id}" value="${esc(val ?? '')}"></div>`;
+  const rd = () => {
+    A.name = $('#aName').value.trim(); A.funds = +$('#aFunds').value; A.daily_loss = +$('#aLoss').value;
+    A.overnight = $('#aOn').checked; A.profit_lock = $('#aPl').checked;
+    if ($('#aPlAt')) { A.pl_at = +$('#aPlAt').value; A.pl_keep = +$('#aPlKeep').value; }
+    document.querySelectorAll('.segon').forEach(x => A.segs[x.dataset.k].on = x.checked);
+    const G = A.segs[openSeg];
+    if ($('#gLots')) {
+      G.lots = +$('#gLots').value; G.sl = +$('#gSl').value;
+      if ($('#gBe')) { G.be = +$('#gBe').value; G.ts = +$('#gTs').value; G.tg = +$('#gTg').value; }
+      if ($('#gTgt')) G.tgt = +$('#gTgt').value;
+    }
+  };
+  const segCard = ([key, title, hint]) => {
+    const G = A.segs[key], open = key === openSeg;
+    let h = `<div class="list"><div class="cell tap" data-seg="${key}">${lab(title, open ? hint : (G.on ? segLine(G) : 'Off'))}<span style="display:flex;align-items:center;gap:10px">${sw('', G.on, `class="segon" data-k="${key}"`)}<span class="chev">${open ? '⌄' : '›'}</span></span></div>`;
+    if (open) {
+      h += num('gLots', 'Lots per trade', G.lots, key === 'INDEX' ? 'Example: 10 lots of NIFTY = 650 qty' : '')
+        + num('gSl', 'Stop-loss', G.sl, '0 = the channel\'s SL. 20 → buy ₹100, sold at ₹80', '%')
+        + `<div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${[['trail', 'Trailing SL'], ['channel', 'As per channel'], ['target', 'Fixed target']].map(([v, t]) => `<button data-ex="${v}" class="${G.exit === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`
+        + (G.exit === 'trail' ? num('gBe', 'Move stop to cost at', G.be, 'Once up this much, the trade can\'t turn into a loss', '%') + num('gTs', 'Start trailing at', G.ts, 'Trailing begins at this gain', '%') + num('gTg', 'Trail gap', G.tg, 'The stop stays this far below the highest price', '%') : '')
+        + (G.exit === 'target' ? num('gTgt', 'Book profit at', G.tgt, 'The whole trade is sold at this gain', '%') : '')
+        + `<div class="note" id="gEx" style="margin:0;padding:10px 16px">${exampleText(G, key)}</div>`;
+    }
+    return h + '</div>';
+  };
   const draw = () => {
-    const ex = A.exit;
     showSheet(`<div style="padding:0 4px 10px"><div style="font-size:22px;font-weight:700">${esc(A.name)}</div>
-      <div class="mu" style="font-size:14px;margin-top:4px">Every signal from the ticked channels is taken. These rules decide size and exits.</div></div>
+      <div class="mu" style="font-size:14px;margin-top:4px">Every signal in a segment that's on is taken. Each segment has its own lots, stop-loss and exit rule.</div></div>
+    <div class="sec"><span>Account</span></div>
     <div class="list">
       <div class="cell"><span>Name</span><input type="text" id="aName" maxlength="16" value="${esc(A.name)}"></div>
       ${num('aFunds', 'Funds', A.funds, 'Paper money in this account', '₹')}
-      ${num('aLots', 'Lots per trade', A.lots, 'Example: 3 lots of NIFTY = 195 qty')}</div>
-    <div class="sec"><span>Channels</span></div>
-    <div class="list">${Object.entries(S.channels).map(([id, v]) => `<div class="cell">${lab(v.name, CH_HINT[v.name] || '')}${sw('', (A.channels || {})[id], `class="ach" data-id="${esc(id)}"`)}</div>`).join('')}</div>
-    <div class="sec"><span>Protection</span></div>
-    <div class="list">
-      ${num('aLoss', 'Daily loss stop', A.daily_loss, 'Counts booked + open loss + charges. When hit, all open trades are sold and no new trades today. 0 = off', '₹')}
-      ${num('aSl', 'Stop-loss', A.sl, '0 = the channel\'s SL. Example: 20 → buy ₹100, sold if it falls to ₹80', '%')}
+      ${num('aLoss', 'Daily loss stop', A.daily_loss, 'Booked + open loss + charges. When hit, all open trades are sold and no new trades today. 0 = off', '₹')}
       <div class="cell">${lab('Overnight trades', 'BTST / positional calls held overnight. A gap next morning can jump past the stop-loss.')}${sw('aOn', A.overnight)}</div>
       <div class="cell">${lab('Profit lock', 'After the day\'s profit reaches the amount below, stop new trades if it falls back to the share you keep')}${sw('aPl', A.profit_lock)}</div>
       ${A.profit_lock ? num('aPlAt', 'Profit lock starts at', A.pl_at, '', '₹') + num('aPlKeep', 'Keep at least', A.pl_keep, 'Of the day\'s best profit', '%') : ''}</div>
-    <div class="sec"><span>Exit rule</span></div>
-    <div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">
-      ${[['trail', 'Trailing SL'], ['channel', 'As per channel'], ['target', 'Fixed target']].map(([v, t]) => `<button data-ex="${v}" class="${ex === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>
-    ${ex === 'trail' ? num('aBe', 'Move stop to cost at', A.be, 'Once the trade is up this much, it can\'t turn into a loss', '%')
-        + num('aTs', 'Start trailing at', A.ts, 'Trailing begins at this gain', '%')
-        + num('aTg', 'Trail gap', A.tg, 'The stop stays this far below the highest price reached', '%') : ''}
-    ${ex === 'target' ? num('aTgt', 'Book profit at', A.tgt, 'The whole trade is sold at this gain', '%') : ''}
-    </div>
-    <div class="note" id="aEx" style="margin-top:-8px">${exampleText(A)}</div>
+    <div class="sec"><span>Segments</span></div>
+    ${SEGS.map(segCard).join('')}
     <div class="note err" id="aErr" style="margin:-6px 4px 12px"></div>
     <button class="btn" id="aSave">Save ${esc(A.name)}</button>`, 'acc');
-    const rd = () => {
-      A.name = $('#aName').value.trim(); A.funds = +$('#aFunds').value; A.lots = +$('#aLots').value;
-      A.daily_loss = +$('#aLoss').value; A.sl = +$('#aSl').value; A.overnight = $('#aOn').checked; A.profit_lock = $('#aPl').checked;
-      if ($('#aPlAt')) { A.pl_at = +$('#aPlAt').value; A.pl_keep = +$('#aPlKeep').value; }
-      if ($('#aBe')) { A.be = +$('#aBe').value; A.ts = +$('#aTs').value; A.tg = +$('#aTg').value; }
-      if ($('#aTgt')) A.tgt = +$('#aTgt').value;
-      A.channels = {}; document.querySelectorAll('.ach').forEach(x => A.channels[x.dataset.id] = x.checked);
-    };
-    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { rd(); A.exit = b.dataset.ex; draw(); });
+    document.querySelectorAll('[data-seg]').forEach(c => c.onclick = e => { if (e.target.closest('.sw')) return; rd(); openSeg = c.dataset.seg; draw(); });
+    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { rd(); A.segs[openSeg].exit = b.dataset.ex; draw(); });
     $('#aPl').onchange = () => { rd(); draw(); };
-    document.querySelectorAll('#sheet input').forEach(x => x.addEventListener('input', () => { try { rd(); $('#aEx').innerHTML = exampleText(A); } catch (e) {} }));
+    document.querySelectorAll('#sheet input[type=number]').forEach(x => x.addEventListener('input', () => { try { rd(); $('#gEx').innerHTML = exampleText(A.segs[openSeg], openSeg); } catch (e) {} }));
     $('#aSave').onclick = async () => {
       rd();
       const all = Object.assign({}, S.accounts, { [k]: A });
@@ -831,22 +840,21 @@ function accSheet(k) {
   };
   draw();
 }
-function exampleText(A) {
-  const lot = 65, q = (A.lots || 1) * lot, b = 100;
-  const slTxt = +A.sl > 0 ? `the stop is ₹${(b * (1 - A.sl / 100)).toFixed(0)} (−${A.sl}%), so the most this trade can lose is about ${inr(q * b * A.sl / 100, 0)}`
-    : 'the stop is the channel\'s SL from the call';
+function exampleText(G, key) {
+  const lot = { INDEX: 65, STOCK_OPT: 125, COMMODITY: 100, EQUITY: 1 }[key] || 65, L = +G.lots || 1, q = L * lot, b = 100;
+  const slTxt = +G.sl > 0 ? `the stop is ₹${(b * (1 - G.sl / 100)).toFixed(0)}, so the most this trade can lose is about ${inr(q * b * G.sl / 100, 0)}` : 'the stop is the channel\'s SL from the call';
   let ex = '';
-  if (A.exit === 'trail') {
-    const be = +A.be, ts = +A.ts, tg = +A.tg, top = 150;
-    ex = `At ₹${(b * (1 + be / 100)).toFixed(0)} (+${be}%) the stop moves to ₹${b}, so no loss. From ₹${(b * (1 + ts / 100)).toFixed(0)} (+${ts}%) it trails ${tg}% below the high: if the price runs to ₹${top}, the stop is ₹${(top * (1 - tg / 100)).toFixed(0)}, and a fall back there sells with +${(top * (1 - tg / 100) - b).toFixed(0)}% profit.`;
-  } else if (A.exit === 'channel') {
-    ex = A.lots >= 3 ? `With ${A.lots} lots, one lot is sold at each channel target (the rest at the last). After the first target, the stop on the rest moves to ₹${b}.`
-      : A.lots == 2 ? `With 2 lots, one is sold at T1 and one at the last target. After T1 the stop on the other moves to ₹${b}.`
-      : 'With 1 lot, the whole trade is sold at the channel\'s highest target.';
+  if (G.exit === 'trail') {
+    const be = +G.be, ts = +G.ts, tg = +G.tg, top = 150;
+    ex = `At ₹${(b * (1 + be / 100)).toFixed(0)} (+${be}%) the stop moves to ₹${b}. From ₹${(b * (1 + ts / 100)).toFixed(0)} it trails ${tg}% below the high: if the price runs to ₹${top}, the stop is ₹${(top * (1 - tg / 100)).toFixed(0)}.`;
+  } else if (G.exit === 'channel') {
+    const split = k => { if (L >= k) { const p = Array(k).fill(Math.floor(L / k)); p[k - 1] += L % k; return p; } const p = Array(k).fill(0); for (let i = 0; i < L - 1; i++) p[i] = 1; p[k - 1] += 1; return p; };
+    const p3 = split(3);
+    ex = `With 3 channel targets, it sells ${p3.map((n, i) => `${n} at T${i + 1}`).filter(x => !x.startsWith('0')).join(', ')}. After T1 the stop on the rest moves to ₹${b}, after T2 to the T1 price.`;
   } else {
-    ex = `The whole trade is sold at ₹${(b * (1 + A.tgt / 100)).toFixed(0)} (+${A.tgt}%).`;
+    ex = `The whole trade is sold at ₹${(b * (1 + G.tgt / 100)).toFixed(0)} (+${G.tgt}%).`;
   }
-  return `<b>Example</b>: buy at ₹${b} (${A.lots || 1} lot${A.lots > 1 ? 's' : ''} of NIFTY = ${q} qty): ${slTxt}. ${ex}`;
+  return `<b>Example</b>: buy at ₹${b}, ${L} lot${L > 1 ? 's' : ''} (${q} qty): ${slTxt}. ${ex}`;
 }
 function pinSheet() {
   const has = S._pin_set;
