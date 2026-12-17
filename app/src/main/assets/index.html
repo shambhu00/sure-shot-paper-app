@@ -192,6 +192,7 @@ button, .tap, .row, .tabs a, .tabs button { touch-action: manipulation; -webkit-
 input.f { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px; border:.5px solid var(--sep); background:var(--fill); color:var(--text); font-size:16px; margin:5px 0; }
 .chk { color: var(--blue); font-weight: 700; font-size: 18px; }
 .cell.on { background: var(--fill); }
+.ro [data-unlock] { display:none; }
 </style>
 </head>
 <body>
@@ -219,6 +220,14 @@ const $ = s => document.querySelector(s);
 const V = $('#view');
 const store = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
 const DEFAULT_SERVER = 'https://35.253.225.194:8765';
+const WEB = !window.Native && /^https?:/.test(location.protocol) && location.port !== '8792';   // opened in a browser from the server
+const WEB_LINK = 'https://35-253-225-194.sslip.io:8443/';
+let ROLE = 'owner';
+(function keyFromLink() {                     // browser link: …/#k=KEY  → remembered on this device, then removed from the address bar
+  const m = location.hash.match(/k=([A-Za-z0-9_-]+)/);
+  if (m) { try { localStorage.setItem('apikey', m[1]); localStorage.setItem('srv', location.origin); } catch (e) {} history.replaceState(null, '', location.pathname); }
+  else if (WEB && !localStorage.getItem('srv')) { try { localStorage.setItem('srv', location.origin); } catch (e) {} }
+})();
 let tab = 'pos', rule = store.get('rule') || '', rules = [], timer = null, paused = false, sheetId = null, lastPos = null, online = false;
 
 /* ---------- theme ---------- */
@@ -723,7 +732,36 @@ function accSummary(A) {
   const on = SEGS.filter(([k]) => ((A.segs || {})[k] || {}).on).map(([k, n]) => n.replace(' options', '').replace(' (cash)', ''));
   return `${inr(A.funds, 0)} · ${on.length ? on.join(', ') : 'no segment on'} · loss stop ${inr(A.daily_loss, 0)}`;
 }
+async function renderViewerSet() {
+  try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); } catch (e) { if (e.noCache) throw e; }
+  const theme = store.get('theme') || 'system';
+  let h = `<div class="fade"><div class="note" style="margin-top:0">Read-only view. You can watch everything; nothing can be changed from here.</div>`;
+  if (S) h += rules.map(k => { const A = S.accounts[k];
+    return `<div class="sec"><span>${esc(A.name)}</span></div><div class="list">
+      <div class="cell">${lab('Funds', '')}<span class="mu num">${inr(A.funds, 0)}</span></div>
+      <div class="cell">${lab('Daily loss stop', '')}<span class="mu num">${inr(A.daily_loss, 0)}</span></div>
+      ${SEGS.filter(([g]) => (A.segs[g] || {}).on).map(([g, n]) => `<div class="cell">${lab(n, segLine(A.segs[g]))}</div>`).join('')}</div>`; }).join('');
+  h += `<div class="sec"><span>Appearance</span></div>
+    <div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${['system', 'light', 'dark'].map(t => `<button data-th="${t}" class="${t === theme ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div></div>`;
+  V.innerHTML = h + '</div>';
+  V.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { store.set('theme', b.dataset.th); applyTheme(); renderSet(); });
+}
+async function shareSheet() {
+  let v; try { v = await api('/viewer'); } catch (e) { toast(e.message); return; }
+  const link = v.on ? WEB_LINK + '#k=' + v.key : '';
+  showSheet(`<h3 style="margin:4px 0 10px">Share a read-only view</h3>
+    <div class="note" style="margin-top:0">Anyone with this link can watch positions, orders, P&amp;L and signals in a browser (iPhone, laptop). They can't change anything, can't see your Angel One account, and don't see your source channel names.</div>
+    <div class="list"><div class="cell">${lab('Read-only link', v.on ? 'On' : 'Off')}${sw('vOn', v.on)}</div></div>
+    ${v.on ? `<div class="list"><div class="livebox" style="word-break:break-all;font-size:13px" id="vLink">${esc(link)}</div></div>
+      <button class="btn" id="vCopy">Copy link</button>
+      <button class="btn plain" id="vNew">Make a new link (old one stops working)</button>
+      <div class="note">On iPhone: open the link in Safari, then Share → Add to Home Screen.</div>` : ''}`, 'share');
+  $('#vOn').onchange = async e => { try { await api('/viewer', 'POST', { on: e.target.checked }); } catch (err) { toast(err.message); } shareSheet(); };
+  if ($('#vCopy')) $('#vCopy').onclick = () => { try { navigator.clipboard.writeText(link).then(() => toast('Link copied'), () => toast('Long-press the link to copy it')); } catch (e) { toast('Long-press the link to copy it'); } };
+  if ($('#vNew')) $('#vNew').onclick = async () => { try { await api('/viewer', 'POST', { on: false }); await api('/viewer', 'POST', { on: true }); toast('New link made'); } catch (e) { toast(e.message); } shareSheet(); };
+}
 async function renderSet() {
+  if (ROLE === 'viewer') return renderViewerSet();
   const c = cfg(), theme = store.get('theme') || 'system';
   let err = '', locks = [];
   try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
@@ -743,6 +781,7 @@ async function renderSet() {
       <div class="note">No new entries after 3:00 PM, waiting buys are cancelled then (commodity until 11:00 PM). All orders are limit orders with a 1% buffer. A new CE closes an open PE on the same underlying, and the other way round.</div>`;
     h += notifyBlock();
     h += `<div class="sec"><span>Live account</span></div><div class="list"><div class="cell tap" id="liveRow">${lab('Angel One', 'Connect, check funds, GO LIVE')}<span class="chev">›</span></div></div>
+    <div class="sec"><span>Sharing</span></div><div class="list"><div class="cell tap" id="shareRow">${lab('Share a read-only view', 'For someone without Android')}<span class="chev">›</span></div></div>
     <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed for GO LIVE')}<span class="chev">›</span></div></div>`;
   }
   h += `<div class="sec"><span>Appearance</span></div>
@@ -766,6 +805,7 @@ async function renderSet() {
   V.querySelectorAll('.cell[data-acc]').forEach(r => r.onclick = () => accSheet(r.dataset.acc));
   $('#liveRow').onclick = openLive;
   $('#pinRow').onclick = pinSheet;
+  $('#shareRow').onclick = shareSheet;
   let saveT = null;
   V.querySelectorAll('[data-p]').forEach(x => x.addEventListener('change', () => { clearTimeout(saveT); saveT = setTimeout(() => saveSettings(true), 350); }));
 }
@@ -1000,6 +1040,8 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => go(b.da
 window.__pause = () => { paused = true; clearTimeout(timer); streamFor(null); };
 window.__resume = () => { paused = false; applyTheme(); if (tab === 'pos') streamFor(rule); if (tab !== 'set') render(false).then(schedule); };
 async function boot() {
+  try { ROLE = (await api('/whoami')).role || 'owner'; } catch (e) {}
+  document.body.classList.toggle('ro', ROLE === 'viewer');
   try { S = await api('/settings'); rules = Object.keys(S.rules || {}); if (!rules.includes(rule)) rule = rules[0] || ''; setMode(S.mode); } catch (e) { rules = []; }
   if (window.Native && Native.saveConfig && cfg().key) Native.saveConfig(cfg().url, cfg().key);
   if (store.get('arule') == null && rules.length) { store.set('arule', rule || rules[0]); if (window.Native && Native.setAlertRule) Native.setAlertRule(rule || rules[0]); }
