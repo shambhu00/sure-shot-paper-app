@@ -748,7 +748,7 @@ async function renderViewerSet() {
 }
 async function shareSheet() {
   let v; try { v = await api('/viewer'); } catch (e) { toast(e.message); return; }
-  const link = v.on ? WEB_LINK + '#k=' + v.key : '';
+  const link = v.on ? (v.link || WEB_LINK) + '#k=' + v.key : '';
   showSheet(`<h3 style="margin:4px 0 10px">Share a read-only view</h3>
     <div class="note" style="margin-top:0">Anyone with this link can watch positions, orders, P&amp;L and signals in a browser (iPhone, laptop). They can't change anything, can't see your Angel One account, and don't see your source channel names.</div>
     <div class="list"><div class="cell">${lab('Read-only link', v.on ? 'On' : 'Off')}${sw('vOn', v.on)}</div></div>
