@@ -356,7 +356,7 @@ let S = null, anaSub = store.get('ana') || 'cmp', sheetMode = null;
 const RULE_COLORS = ['var(--blue)', 'var(--orange)', '#AF52DE', '#32ADE6', 'var(--green)', '#FF2D55'];
 function renderSeg() {
   const s = $('#seg');
-  if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && (anaSub === 'cmp' || anaSub === 'his'))) { s.style.display = 'none'; return; }
+  if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && (anaSub === 'cmp' || anaSub === 'his' || anaSub === 'lab'))) { s.style.display = 'none'; return; }
   s.style.display = 'flex';
   const h = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">${esc(nmOf(r))}${LOCKED[r] ? '<i>🔒</i>' : ''}</button>`).join('');
   if (s._h !== h) {
@@ -632,13 +632,14 @@ function curve(series) {   // series: [{name, color, byDay}]
     <div class="rlab num" style="padding:2px 10px 0"><span>${esc(dIST(days[0]))}</span><span>${esc(dIST(days[days.length - 1]))}</span></div>`;
 }
 function anaTabs() {
-  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['cal', 'Calendar'], ['ins', 'Insights'], ['acc', 'Account'], ['his', 'Before']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['lab', 'Lab'], ['cal', 'Calendar'], ['ins', 'Insights'], ['acc', 'Account'], ['his', 'Before']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 }
 function bindAnaTabs() { V.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { anaSub = b.dataset.a; store.set('ana', anaSub); renderSeg(); render(true); }); }
 const pf = v => v == null ? '—' : v >= 99 ? '∞' : (+v).toFixed(2);
 async function renderAna() {
   if (anaSub === 'ins') return renderIns();
   if (anaSub === 'his') return renderHis();
+  if (anaSub === 'lab') return renderLab();
   const c = await api('/compare');
   if (anaSub === 'acc') return renderAcc(c);
   if (anaSub === 'cal') return renderCal(c);
@@ -674,6 +675,85 @@ async function renderHis() {
       <div class="grid3 num"><div><span>Trades</span><b>${st.trades}</b></div><div><span>Win rate</span><b>${st.win_rate}%</b></div><div><span>Days</span><b>${st.days}</b></div>
       <div><span>Avg win</span><b class="up">${inr(st.avg_win, 0)}</b></div><div><span>Avg loss</span><b class="dn">${inr(st.avg_loss, 0)}</b></div><div><span>Charges</span><b>${inr(st.charges, 0)}</b></div></div></div>`; }).join('')
       : '<div class="list"><div class="empty">No history before the test.</div></div>'}</div>`;
+  bindAnaTabs();
+}
+/* ---------- analysis lab ---------- */
+const dDay = d => d ? new Date(d + 'T06:30:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '';
+const labK = v => { const a = Math.abs(v || 0);    // word joiners keep the sign, ₹ and number on one line
+  return (v > 0 ? '+\u2060' : v < 0 ? '−\u2060' : '') + '₹\u2060' + (a >= 1e7 ? (a / 1e7).toFixed(2) + 'Cr' : a >= 1e5 ? (a / 1e5).toFixed(2) + 'L' : a >= 1e4 ? (a / 1e3).toFixed(1) + 'k' : Math.round(a).toLocaleString('en-IN')); };
+const pctOr = v => v == null ? '—' : v + '%';
+const pctS = v => v == null ? '—' : (v > 0 ? '+' : '') + v + '%';
+function labRow(r, extra, pos, total) {
+  const sub = [r.sl, r.buy, r.idle].filter(Boolean).join(' · ') + (r.rank ? ` · rank ${r.rank} of ${total || 450}` : '');
+  return `<div class="cmp"><span style="font-weight:600">${pos ? `<span class="mu num">${pos}. </span>` : ''}${esc(r.exit)}</span>
+    <span class="num ${cls(r.net)}">${labK(r.net)}</span><span class="num">${r.trades ? r.win + '%' : '—'}</span><span class="num ${cls(r.worst_day)}">${r.trades ? labK(r.worst_day) : '—'}</span>
+    <span class="sub3">${esc(sub)} · ${r.trades} trades · up on ${r.days_up}% of days${extra || ''}</span></div>`;
+}
+const LAB_HD = '<div class="cmp hd"><span>Rule</span><span>Per lot</span><span>Win %</span><span>Worst day</span></div>';
+function labGroup(title, rows, names) {
+  if (!rows || !rows.length) return '';
+  return `<div class="sec"><span>${title}</span></div><div class="list"><div class="cmp hd"><span></span><span>Bought</span><span>Reached T1</span><span>Best rule</span></div>
+    ${rows.map(r => `<div class="cmp"><span style="font-weight:600">${esc((names && names[r.key]) || r.key)}</span><span class="num">${r.bought} of ${r.calls}</span>
+      <span class="num">${pctOr(r.t1)}</span><span class="num ${cls(r.best)}">${r.best_n ? labK(r.best) : '—'}</span>
+      <span class="sub3">All at T1: ${r.base_n ? labK(r.base) : '—'}${r.own_best ? ` · best here: ${esc(r.own_best.exit)}, ${esc(r.own_best.sl)} ${labK(r.own_best.net)}` : ''}</span></div>`).join('')}</div>`;
+}
+async function renderLab() {
+  const L = await api('/lab');
+  const ready = L.status === 'ready', f = L.facts || {}, need = L.need_days || 5;
+  const run = L.last_run;
+  let h = `<div class="fade">${anaTabs()}<div class="hero"><div class="cap">Analysis lab · ${L.grid || 450} rules on every call</div>
+    <div style="font-size:21px;font-weight:700;letter-spacing:-.02em;margin:4px 0 8px">${ready ? 'Rankings are on' : L.status === 'waiting' ? 'Starts after the first recorded day' : `Collecting · ${L.days || 0} of ${need} trading days`}</div>
+    ${ready ? '' : `<div class="meter" style="padding:0"><div class="mb"><i style="width:${Math.min(100, Math.round((L.days || 0) / need * 100))}%"></i></div></div>`}
+    <div class="split num"><div><span>Trading days</span><b>${L.days || 0}</b></div><div><span>Calls bought</span><b>${L.entered || 0}</b></div><div><span>Last run</span><b style="font-size:15px">${run ? esc(dIST(run.at)) : '—'}</b></div></div></div>
+    <div class="note">Every weekday at 7:35 AM the lab replays each call of the last trading day on the prices recorded every second, under every mix of exit, stop-loss, buy tolerance and no-move exit, the way your paper accounts trade, after charges. ${ready ? '' : `Rankings switch on after ${need} trading days and ${L.need_calls || 30} bought calls, so one lucky day can't decide.`} Amounts are per lot.</div>`;
+  if (ready && L.best) {
+    const b = L.best;
+    h += `<div class="sec"><span>Best so far</span></div><div class="card"><div class="ch"><b>${esc(b.exit)}</b><span class="pl num ${cls(b.net)}">${labK(b.net)}</span></div>
+      <div class="mu" style="font-size:13px;margin-top:2px">${esc([b.sl, b.buy, b.idle].filter(Boolean).join(' · '))}</div>
+      <div class="grid3 num" style="margin-top:10px"><div><span>Trades</span><b>${b.trades}</b></div><div><span>Win rate</span><b>${b.win}%</b></div><div><span>Days up</span><b>${b.days_up}%</b></div>
+      <div><span>Worst day</span><b class="${cls(b.worst_day)}">${labK(b.worst_day)}</b></div><div><span>Max drawdown</span><b class="${cls(b.max_dd)}">${labK(b.max_dd)}</b></div><div><span>Last 5 days</span><b class="${cls(b.last5)}">${labK(b.last5)}</b></div></div></div>`;
+    const w = L.walk || {};
+    if (w.days && w.days.length) {
+      h += `<div class="sec"><span>Following the lab day by day</span></div><div class="list">
+        <div class="kv"><span>Lab's pick each morning</span><b class="num ${cls(w.pick_total)}">${labK(w.pick_total)}</b></div>
+        <div class="kv"><span>All at T1 (T1 Book)</span><b class="num ${cls(w.base_total)}">${labK(w.base_total)}</b></div>
+        <div class="kv"><span>Best rule, known only afterwards</span><b class="num ${cls(w.hindsight)}">${labK(w.hindsight)}</b></div>
+        ${w.days.slice(-7).reverse().map(d => `<div class="kv"><span>${esc(dDay(d.day))} · ${esc(d.exit)}</span><b class="num ${cls(d.net)}">${labK(d.net)}</b></div>`).join('')}</div>
+        <div class="note">Each morning the lab picks the rule that was best on all the days before, then the next day shows what it really made. If the pick keeps up with the best rule, the lab's advice is real, not luck.</div>`;
+    }
+    h += `<div class="sec"><span>Best of each exit style</span></div><div class="list">${LAB_HD}${(L.top || []).map((r, n) => labRow(r, '', n + 1, L.grid)).join('')}</div>
+      <div class="note">Each exit style with its best stop-loss, buy limit and no-move setting, best first.</div>`;
+    h += `<div class="sec"><span>Your test accounts in the lab</span></div><div class="list"><div class="cmp hd"><span>Account</span><span>Per lot</span><span>Win %</span><span>Worst day</span></div>
+      ${(L.accounts || []).map(a => `<div class="cmp"><span style="font-weight:600">${esc(a.name)}</span><span class="num ${cls(a.net)}">${labK(a.net)}</span><span class="num">${a.trades ? a.win + '%' : '—'}</span><span class="num ${cls(a.worst_day)}">${a.trades ? labK(a.worst_day) : '—'}</span>
+        <span class="sub3">Rank ${a.rank} of ${L.grid} · ${a.trades} trades</span></div>`).join('')}</div>`;
+    if (L.ladder && L.ladder.length) {
+      h += `<div class="sec"><span>Ladder vs its parts</span></div><div class="list">${LAB_HD}${L.ladder.map(r => labRow(r, ` · day-to-day swing ${labK(r.swing).replace('+\u2060', '')}`, 0, L.grid)).join('')}</div>
+        <div class="note">A ladder (1 lot at T1, 1 at T2, 1 at T3) is the average of selling everything at each of those targets. It can't make more than the best of them; it only makes the days smoother.</div>`;
+    }
+    if (L.tols) {
+      h += `<div class="sec"><span>How far above Buy At to buy</span></div><div class="list">${L.tols.map(t => `<div class="kv"><span>Up to +${t.tol}% · ${t.bought} calls bought</span><b class="num ${cls(t.best)}">${labK(t.best)}</b></div>`).join('')}</div>
+        <div class="note">Result with the best exit for each limit. A wider limit buys more calls but at worse prices.</div>`;
+    }
+    h += labGroup('By segment', L.segments, SEG_NAMES) + (L.by_source ? labGroup('By source channel', L.by_source) : '') +
+      labGroup('By strength score', L.score) + labGroup('By time of the call', L.time) + labGroup('Intraday or overnight', L.modes);
+    if (L.bottom && L.bottom.length) h += `<div class="sec"><span>Worst rules</span></div><div class="list">${LAB_HD}${L.bottom.map(r => labRow(r, '', 0, L.grid)).join('')}</div>`;
+  }
+  if (f.calls) {
+    h += `<div class="sec"><span>How far the calls went</span></div><div class="list stat num">
+      <div><span>Calls · bought at +5%</span><b>${f.calls} · ${f.bought}</b></div><div><span>Reached T1 · T2 · T3</span><b>${pctOr(f.t1)} · ${pctOr(f.t2)} · ${pctOr(f.t3)}</b></div>
+      <div><span>Typical best move</span><b class="up">${pctS(f.max_move)}</b></div><div><span>Typical dip before the high</span><b class="dn">${pctS(f.dip)}</b></div>
+      <div><span>Typical time to T1</span><b>${f.mins_t1 == null ? '—' : Math.round(f.mins_t1) + ' min'}</b></div><div><span>Hit the channel SL before T1</span><b>${pctOr(f.sl_first)}</b></div></div>
+      <div class="note">Typical is the middle value of the bought calls, on the bid you could have sold at.${f.claims ? ` The channel marked targets hit on ${f.claims} calls; the recorded prices confirm ${pctOr(f.claims_ok)} of them.` : ''}</div>`;
+  }
+  const chk = (L.check || []).filter(x => x.trades);
+  if (chk.length) {
+    h += `<div class="sec"><span>Self-check · lab vs your paper accounts</span></div><div class="list"><div class="cmp hd"><span>Account</span><span>Lab</span><span>Real</span><span>Close</span></div>
+      ${chk.map(x => `<div class="cmp"><span style="font-weight:600">${esc(x.name)}</span><span class="num ${cls(x.lab)}">${labK(x.lab)}</span><span class="num ${cls(x.real)}">${labK(x.real)}</span><span class="num">${pctOr(x.close_pct)}</span>
+        <span class="sub3">${x.trades} trades · typical gap ₹${x.median_diff == null ? '—' : Math.round(x.median_diff)}${x.lab_missed ? ` · ${x.lab_missed} bought by the account but not by the lab` : ''}</span></div>`).join('')}</div>
+      <div class="note">The lab replays your accounts on the recorded prices. Close means within ₹50 or 5% per trade; small gaps come from market depth and timing. The closer it is, the more you can trust its rankings.</div>`;
+  }
+  if (!ready && !f.calls) h += `<div class="list"><div class="empty"><b>Nothing to show yet</b>The first results appear the morning after the first trading day of the test.</div></div>`;
+  V.innerHTML = h + '</div>';
   bindAnaTabs();
 }
 function groupList(title, rows, unit) {
