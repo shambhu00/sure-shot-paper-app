@@ -988,6 +988,22 @@ function download(path, nm) {
     const id = 'd' + (++seq);
     waiting[id] = r => toast(r && r.ok ? 'Saved to ' + r.where : 'Download failed: ' + ((r && r.error) || ''));
     Native.download(id, c.url + path, c.key, nm);
+  } else if (window.fetch && window.URL && URL.createObjectURL) {          // a browser (laptop, iPhone)
+    toast('Downloading…');
+    fetch(c.url + path, { headers: { 'X-Key': c.key } }).then(async r => {
+      if (!r.ok) {
+        let m = 'server error ' + r.status;
+        try { m = (await r.json()).error || m; } catch (e) {}
+        throw new Error(r.status === 403 ? 'not available in the read-only view' : m);
+      }
+      const f = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+      return [await r.blob(), f ? f[1] : nm];
+    }).then(([b, name]) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast('Downloaded ' + name);
+    }).catch(e => toast('Download failed: ' + e.message));
   } else toast('Update the app to download files');
 }
 function addAccount() {
