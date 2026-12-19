@@ -193,13 +193,45 @@ input.f { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10
 .chk { color: var(--blue); font-weight: 700; font-size: 18px; }
 .cell.on { background: var(--fill); }
 .ro [data-unlock] { display:none; }
+/* v3: account chips, exit buttons, data light, journal */
+.chips { display:flex; gap:7px; overflow-x:auto; padding:2px 0 4px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.chips::-webkit-scrollbar { display:none; }
+.chips button { flex:none; border:0; background:var(--fill); color:var(--label); font:inherit; font-size:13px; font-weight:500; padding:7px 13px; border-radius:16px; white-space:nowrap; }
+.chips button.on { background:var(--label); color:var(--bg); font-weight:600; }
+.chips button i { font-style:normal; opacity:.55; margin-left:4px; font-size:11px; }
+.acts { display:flex; gap:7px; margin-top:10px; }
+.acts button { flex:1; border:0; background:var(--fill); color:var(--blue); font:inherit; font-size:13px; font-weight:600; padding:8px 4px; border-radius:9px; }
+.acts button.red { color:var(--red); }
+.acts button.arm { background:var(--red); color:#fff; }
+.hl { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--label2); margin-right:10px; }
+.hl i { width:7px; height:7px; border-radius:50%; background:var(--label3); }
+.hl.green i { background:var(--green); } .hl.amber i { background:var(--orange); } .hl.amber { color:var(--orange); }
+.badge { display:inline-block; font-size:11px; font-weight:600; padding:2px 7px; border-radius:5px; background:var(--fill); color:var(--label2); margin-left:6px; vertical-align:2px; }
+.badge.lk { background:rgba(255,149,0,.14); color:var(--orange); } .badge.mn { background:rgba(0,122,255,.12); color:var(--blue); }
+.cmp { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); gap:0 6px; padding:11px 16px; font-size:14px; align-items:baseline; position:relative; }
+.cmp + .cmp::before { content:''; position:absolute; left:16px; right:0; top:0; border-top:.5px solid var(--sep); }
+.cmp span:not(:first-child) { text-align:right; }
+.cmp.hd { font-size:11px; color:var(--label2); padding-top:9px; padding-bottom:7px; }
+.cmp .sub3 { grid-column:1/-1; font-size:12px; color:var(--label2); margin-top:3px; text-align:left !important; }
+.chk2 { display:flex; justify-content:space-between; gap:10px; padding:8px 16px; font-size:14px; position:relative; }
+.chk2 + .chk2::before { content:''; position:absolute; left:16px; right:0; top:0; border-top:.5px solid var(--sep); }
+.chk2 b { font-weight:600; } .chk2 .y { color:var(--green); } .chk2 .n { color:var(--red); } .chk2 .u { color:var(--label3); }
+.score { display:inline-block; min-width:30px; text-align:center; font-size:12px; font-weight:700; padding:2px 6px; border-radius:6px; background:var(--fill); }
+.score.hi { background:var(--gbg); color:var(--green); } .score.lo { background:var(--rbg); color:var(--red); }
+.holdbtn { position:relative; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; }
+.holdbtn::before { content:''; position:absolute; left:0; top:0; bottom:0; width:0; background:var(--orange); opacity:.25; }
+.holdbtn.holding::before { width:100%; transition:width 2s linear; }
+fieldset.ro2 { border:0; margin:0; padding:0; min-width:0; }
+fieldset.ro2[disabled] .cell { opacity:.55; }
+.estop.arm { background:var(--red); color:#fff; }
+.warn2 { background:rgba(255,149,0,.12); color:var(--orange); border-radius:10px; padding:9px 12px; font-size:13px; margin:0 0 12px; line-height:1.35; }
 </style>
 </head>
 <body>
 <div class="nav" id="nav">
-  <div class="top"><span id="clock" class="num"></span><span><span class="chip" id="mode">PAPER</span><span class="live off" id="live"><i></i><span id="liveTxt">Offline</span></span></span></div>
+  <div class="top"><span id="clock" class="num"></span><span><span class="hl" id="hl" style="display:none"><i></i><span id="hlTxt"></span></span><span class="chip" id="mode">PAPER</span><span class="live off" id="live"><i></i><span id="liveTxt">Offline</span></span></span></div>
   <h1 id="title">Positions</h1>
-  <div class="seg" id="seg"></div>
+  <div class="chips" id="seg"></div>
 </div>
 <div class="wrap" id="view"></div>
 
@@ -324,11 +356,17 @@ let S = null, anaSub = store.get('ana') || 'cmp', sheetMode = null;
 const RULE_COLORS = ['var(--blue)', 'var(--orange)', '#AF52DE', '#32ADE6', 'var(--green)', '#FF2D55'];
 function renderSeg() {
   const s = $('#seg');
-  if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && anaSub === 'cmp')) { s.style.display = 'none'; return; }
+  if (!rules.length || tab === 'set' || tab === 'sig' || (tab === 'ana' && (anaSub === 'cmp' || anaSub === 'his'))) { s.style.display = 'none'; return; }
   s.style.display = 'flex';
-  s.innerHTML = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">${esc(nmOf(r))}</button>`).join('');
-  s.querySelectorAll('button').forEach(b => b.onclick = () => { rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); if (tab === 'pos') streamFor(rule); });
+  const h = rules.map(r => `<button class="${r === rule ? 'on' : ''}" data-r="${esc(r)}">${esc(nmOf(r))}${LOCKED[r] ? '<i>🔒</i>' : ''}</button>`).join('');
+  if (s._h !== h) {
+    s.innerHTML = h; s._h = h;
+    s.querySelectorAll('button').forEach(b => b.onclick = () => { if (rule === b.dataset.r) return; rule = b.dataset.r; store.set('rule', rule); lastPos = null; renderSeg(); render(true); if (tab === 'pos') streamFor(rule); });
+  }
+  const on = s.querySelector('button.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
+let LOCKED = {};
+function noteAccounts(A) { if (!A) return; LOCKED = Object.fromEntries(Object.entries(A).map(([k, v]) => [k, !!v.locked])); }
 addEventListener('scroll', () => $('#nav').classList.toggle('scrolled', scrollY > 4), { passive: true });
 setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }); }, 1000);
 function setMode(m) { const c = $('#mode'); c.textContent = m === 'live' ? 'LIVE' : 'PAPER'; c.classList.toggle('live', m === 'live'); }
@@ -360,14 +398,45 @@ function rangeBar(p) {
     <div class="ent" style="left:${e}%"></div><div class="stop" style="left:${pos(p.stop)}%"></div><div class="dot" style="left:${c}%"></div></div>
     <div class="rlab num"><span>SL ${px(p.stop)}${p.stop_pct != null ? ` (${p.stop_pct >= 0 ? '+' : '−'}${Math.abs(p.stop_pct).toFixed(0)}%)` : ''}</span><span>${p.target ? (p.target_note || 'Target') + ' ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
 }
-function posRow(p, open) {
+function actsHtml(p) {
+  return `<div class="acts" data-acts="${p.id}">${(p.lots || 1) > 1 ? `<button data-x="lot">Exit 1 lot</button>` : ''}<button data-x="cost">SL to cost</button><button data-x="all" class="red">Exit all</button></div>`;
+}
+function posRow(p, open, manual) {
   const chg = p.mark != null ? (p.mark - p.entry_px) / p.entry_px * 100 : 0;
   return `<div class="row" data-id="${p.id}">
     <div class="r1"><span class="sym">${esc(name(p))}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
     <div class="r2 num"><span>${open ? `Qty ${p.qty} · Avg ${px(p.entry_px)}` : `${esc(p.exit_reason || '')} · ${tIST(p.exit_time)}`}</span>
       ${open ? `<span>LTP <span class="ltp" data-f="ltp">${px(p.mark)}</span> <span data-f="chg" class="${cls(chg)}">${pct(chg)}</span></span>` : `<span>${px(p.entry_px)} → ${px(p.exit_px)}</span>`}</div>
-    ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}
+    ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}${open && manual ? actsHtml(p) : ''}
   </div>`;
+}
+/* manual exits: every button needs a second tap within 3 s, so a stray tap can't sell anything */
+const XTXT = { lot: 'Exit 1 lot', cost: 'SL to cost', all: 'Exit all' };
+function armText(k, p) {
+  if (k === 'cost' && p && p.mark != null && p.mark <= p.entry_px * 1.002) return 'Below cost: tap to sell';
+  return k === 'all' ? 'Tap to sell all' : k === 'lot' ? 'Tap to sell 1 lot' : 'Tap to confirm';
+}
+function bindActs(root, d) {
+  root.querySelectorAll('[data-acts] button').forEach(b => b.onclick = async ev => {
+    ev.stopPropagation();
+    const id = +b.closest('[data-acts]').dataset.acts, k = b.dataset.x, p = (lastPos || d).open.find(x => x.id === id);
+    if (!b.classList.contains('arm')) {
+      root.querySelectorAll('[data-acts] button.arm').forEach(x => { x.classList.remove('arm'); x.textContent = XTXT[x.dataset.x]; });
+      b.classList.add('arm'); b.textContent = armText(k, p);
+      clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = XTXT[k]; }, 3000);
+      return;
+    }
+    clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'Sending…';
+    try { await api('/exit', 'POST', { rule: d.rule, id, kind: k }); toast(k === 'cost' ? 'Stop moved to cost' : 'Selling…'); }
+    catch (e) { toast(e.message); }
+    setTimeout(() => { if (b.isConnected) b.textContent = XTXT[k]; }, 1500);
+  });
+  const xa = root.querySelector('#exitAcc');
+  if (xa) xa.onclick = async () => {
+    if (!xa.classList.contains('arm')) { xa.classList.add('arm'); xa.textContent = 'Tap again to sell every open position'; clearTimeout(xa._t); xa._t = setTimeout(() => { xa.classList.remove('arm'); xa.textContent = 'Exit everything in this account'; }, 3000); return; }
+    clearTimeout(xa._t); xa.classList.remove('arm'); xa.textContent = 'Selling…';
+    try { await api('/exit_all', 'POST', { rule: d.rule }); toast('Selling every open position'); } catch (e) { toast(e.message); }
+  };
 }
 function estopHtml(killOn) {
   return killOn ? `<button class="estop on" id="estop">Emergency stop is ON · Tap to unlock</button><div class="sub2">No new trades are being taken on any rule.</div>`
@@ -414,26 +483,29 @@ function applyPos(d, first) {
   if (!rule || !rules.includes(rule)) { rules = d.rules; rule = d.rule; renderSeg(); }
   const prev = lastPos; lastPos = d;
   const shape = x => [x.rule, x.open.map(p => p.id).join(), x.closed_today.length, x.locks.map(l => l.id).join()].join('|');
-  const sameShape = prev && !first && shape(prev) === shape(d);
+  const manual = !!(d.acct && !d.acct.locked);
+  const sameShape = prev && !first && shape(prev) === shape(d) && !!(prev.acct && !prev.acct.locked) === manual &&
+    prev.open.map(p => p.lots).join() === d.open.map(p => p.lots).join();
   if (!sameShape) {
     const bv = d.open.concat(d.closed_today).reduce((a, p) => a + (p.buy_value || 0), 0);
     const killOn = d.locks.some(l => l.kind === 'kill');
     V.innerHTML = `<div class="fade">
       ${d.locks.map(lockBanner).join('')}
-      <div class="hero"><div class="cap">Today's P&amp;L · ${esc(nmOf(d.rule))}</div>
+      <div class="hero"><div class="cap">Today's P&amp;L · ${esc(nmOf(d.rule))}${d.acct && d.acct.locked ? '<span class="badge lk">Test · locked</span>' : d.acct && d.acct.test ? '<span class="badge lk">Test · unlocked</span>' : d.acct && d.acct.manual ? '<span class="badge mn">Your account</span>' : ''}</div>
         <div class="big num ${cls(d.day_pnl)}" id="hDay">${signed(d.day_pnl)}</div>
         <div class="pct num ${cls(d.day_pnl)}" id="hPct">${bv ? pct(d.day_pnl / bv * 100) : '0.00%'}</div>
         <div class="split"><div><span>Unrealised</span><b class="num ${cls(d.unrealised)}" id="hU">${signed(d.unrealised)}</b></div>
         <div><span>Realised</span><b class="num ${cls(d.realised_today)}" id="hR">${signed(d.realised_today)}</b></div></div></div>
       <div class="sec"><span>Open (${d.open.length})</span><span>Live P&amp;L</span></div>
-      <div class="list" id="openList">${d.open.length ? d.open.map(p => posRow(p, true)).join('') : '<div class="empty"><b>No open positions</b>New trades from your channels open here automatically.</div>'}</div>
+      <div class="list" id="openList">${d.open.length ? d.open.map(p => posRow(p, true, manual)).join('') : '<div class="empty"><b>No open positions</b>New trades from your channels open here automatically.</div>'}</div>
+      ${manual && d.open.length ? '<button class="estop" id="exitAcc" style="margin:-12px 0 24px;font-size:15px;padding:12px">Exit everything in this account</button>' : ''}
       <div class="sec"><span>Closed today (${d.closed_today.length})</span></div>
       <div class="list">${d.closed_today.length ? d.closed_today.map(p => posRow(p, false)).join('') : '<div class="empty">Nothing closed yet today.</div>'}</div>
       <div class="sec"><span>Protection · ${esc(nmOf(d.rule))}</span></div>
       <div class="list meters" id="meters">${meters(d.meters)}</div>
       <div class="note" style="margin-top:0">P&amp;L is marked at the live bid after brokerage, STT and all charges, the price you would actually get if you sold now.</div></div>`;
     V.querySelectorAll('.row[data-id]').forEach(r => r.onclick = () => openSheet(+r.dataset.id));
-    bindUnlocks(V);
+    bindUnlocks(V); bindActs(V, d);
     ['hDay', 'hU', 'hR'].forEach(id => { const el = $('#' + id); if (el) el._v = { hDay: d.day_pnl, hU: d.unrealised, hR: d.realised_today }[id]; });
     V.querySelectorAll('[data-f=pl]').forEach(el => { const p = d.open.concat(d.closed_today).find(x => x.id == el.closest('.row').dataset.id); el._v = p.pnl; });
   } else {
@@ -466,7 +538,7 @@ window.__back = () => { if (sheetMode) { closeSheet(); return true; } if (tab !=
 function ruleText(A) {
   if (!A || !A.segs) return 'Retired rule: this trade keeps its stop and squares off at the usual time.';
   const on = SEGS.filter(([k]) => (A.segs[k] || {}).on).map(([k, n]) => `${n}: ${segLine(A.segs[k])}`);
-  return (on.length ? on.join('. ') : 'No segment on') + `. Daily loss stop ${inr(A.daily_loss, 0)}${A.overnight ? ', overnight trades on' : ''}.`;
+  return (on.length ? on.join('. ') : 'No segment on') + `. Daily loss stop ${inr(A.daily_loss, 0)}. BTST calls ${(A.btst ?? A.overnight) ? 'taken' : 'skipped'}.`;
 }
 function fillSheet() {
   const d = lastPos; if (!d) return;
@@ -491,7 +563,8 @@ function fillSheet() {
       ${!open ? `<div class="kv"><span>Sold</span><b>${tIST(p.exit_time)}</b></div><div class="kv"><span>Charges</span><b class="num">${inr(p.charges)}</b></div>` : ''}
     </div>
     <div class="sec"><span>How this position is managed</span></div>
-    <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45;color:var(--label2)">${esc(ruleText(d.rule_params))}</div>`;
+    <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45;color:var(--label2)">${esc(ruleText(d.rule_params))}</div>
+    <button class="btn plain" onclick="journalSheet(${+p.signal_id})">Call details · strength · price chart</button>`;
 }
 function unlockSheet(id, title) {
   const needPin = S ? S._pin_set : true;
@@ -559,34 +632,49 @@ function curve(series) {   // series: [{name, color, byDay}]
     <div class="rlab num" style="padding:2px 10px 0"><span>${esc(dIST(days[0]))}</span><span>${esc(dIST(days[days.length - 1]))}</span></div>`;
 }
 function anaTabs() {
-  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['cal', 'Calendar'], ['ins', 'Insights'], ['acc', 'Account']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  return `<div class="seg" style="margin:6px 0 16px">${[['cmp', 'Compare'], ['cal', 'Calendar'], ['ins', 'Insights'], ['acc', 'Account'], ['his', 'Before']].map(([k, t]) => `<button data-a="${k}" class="${k === anaSub ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 }
 function bindAnaTabs() { V.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { anaSub = b.dataset.a; store.set('ana', anaSub); renderSeg(); render(true); }); }
 const pf = v => v == null ? '—' : v >= 99 ? '∞' : (+v).toFixed(2);
 async function renderAna() {
   if (anaSub === 'ins') return renderIns();
+  if (anaSub === 'his') return renderHis();
   const c = await api('/compare');
   if (anaSub === 'acc') return renderAcc(c);
   if (anaSub === 'cal') return renderCal(c);
-  const sig = c.signals || {}, n = c.rules.length;
+  const sig = c.signals || {};
   if (c.names) NAMES = c.names;
-  const cards = c.rules.map((x, i) => {
-    const st = x.stats, gates = x.scorecard, ready = x.passed === gates.length;
-    return `<div class="card"><div class="ch"><b style="color:${RULE_COLORS[i % RULE_COLORS.length]}">${esc(nmOf(x.rule))}</b>
-        <span class="pl num ${cls(st.net)}">${signed(st.net, 0)}</span></div>
-      <div class="mu" style="font-size:13px;margin-top:3px">${esc(ruleText(x.params))}</div>
-      <div class="grid3 num"><div><span>Trades</span><b>${st.trades}</b></div><div><span>Win rate</span><b>${st.win_rate}%</b></div><div><span>Profit factor</span><b>${pf(st.profit_factor)}</b></div>
-        <div><span>Per trade</span><b class="${cls(st.expectancy)}">${signed(st.expectancy, 0)}</b></div><div><span>Max drawdown</span><b class="dn">${st.max_dd_pct}%</b></div><div><span>Today</span><b class="${cls(x.today)}">${signed(x.today, 0)}</b></div></div>
-      <div class="mu" style="font-size:12px;margin-top:6px">Funds ${inr(x.params.funds, 0)} · account value ${inr(x.equity, 0)}</div></div>`;
-  }).join('');
+  const ts = c.test_start ? new Date(c.test_start + (c.test_start.endsWith('Z') ? '' : 'Z')) : null, started = ts && ts.getTime() <= Date.now();
+  const days = Math.max(0, ...c.rules.map(x => x.stats.days || 0));
+  const k0 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) >= 1e5 ? (Math.abs(v) / 1e5).toFixed(2) + 'L' : Math.abs(v) >= 1e3 ? (Math.abs(v) / 1e3).toFixed(1) + 'k' : Math.round(Math.abs(v)));
+  const order = c.rules.slice().sort((a, b) => b.stats.net - a.stats.net);
+  const rows = order.map(x => { const st = x.stats, i = c.rules.indexOf(x);
+    return `<div class="cmp"><span style="font-weight:600;color:${RULE_COLORS[i % RULE_COLORS.length]}">${esc(nmOf(x.rule))}${x.params.locked ? ' 🔒' : ''}</span>
+      <span class="num ${cls(st.net)}">${k0(st.net)}</span><span class="num">${st.trades ? st.win_rate + '%' : '—'}</span><span class="num ${cls(st.worst_day)}">${st.trades ? k0(st.worst_day) : '—'}</span>
+      <span class="sub3 num">${st.trades} trades · avg win ${inr(st.avg_win, 0)} · avg loss ${inr(st.avg_loss, 0)} · worst streak ${st.worst_streak}${x.btst && x.btst.trades ? ` · BTST ${x.btst.trades}: ${signed(x.btst.net, 0)}` : ''}${x.restarted ? ` · rules changed, counted from ${esc(dIST(x.since))}` : ''}</span></div>`; }).join('');
+  const ch = c.channel;
   V.innerHTML = `<div class="fade">${anaTabs()}
     ${c.locks.filter(l => l.scope === 'global').map(lockBanner).join('')}
+    <div class="note" style="margin:-6px 4px 12px">${ts ? (started ? `Test since ${esc(dIST(c.test_start))} · ${days} trading day${days === 1 ? '' : 's'} with trades` : `The test starts ${esc(dIST(c.test_start))}, 9:00 AM`) : ''}</div>
     <div class="sec"><span>P&amp;L, all accounts</span></div><div class="list" style="padding:12px 8px 8px">${curve(c.rules.map((x, i) => ({ name: x.rule, color: RULE_COLORS[i % RULE_COLORS.length], byDay: x.stats.by_day })))}</div>
-    ${cards}
+    <div class="list"><div class="cmp hd"><span>Account</span><span>Net</span><span>Win %</span><span>Worst day</span></div>${rows}
+      ${ch ? `<div class="cmp"><span class="mu">Channel claims</span><span class="num mu">${k0(ch.net)}</span><span class="num mu">${ch.trades ? ch.win_rate + '%' : '—'}</span><span class="num mu">${ch.trades ? k0(ch.worst_day) : '—'}</span>
+        <span class="sub3">${ch.trades} call${ch.trades === 1 ? '' : 's'}, bought at the call price and sold at the highest target the channel marked hit (or its SL), same lots</span></div>` : ''}</div>
     <div class="list"><div class="kv"><span>Signals filled</span><b class="num">${sig.FILLED || 0}</b></div><div class="kv"><span>Missed (price ran away)</span><b class="num">${sig.MISSED || 0}</b></div>
       <div class="kv"><span>Skipped</span><b class="num">${(sig.SKIPPED || 0) + (sig.CANCELLED || 0)}</b></div></div>
-    <div class="note">Each account takes the signals from its own channels with its own funds and exit rule.</div></div>`;
+    <div class="note">Best first. Results count from the test start, or from the day an account's rules were changed. The test accounts differ only in how they exit.</div></div>`;
   bindAnaTabs(); bindUnlocks(V);
+}
+async function renderHis() {
+  const d = await api('/history');
+  const L = d.accounts || [];
+  V.innerHTML = `<div class="fade">${anaTabs()}
+    <div class="note" style="margin:-6px 4px 12px">Accounts used before the test period, kept as read-only history. Their trades don't count in the test.</div>
+    ${L.length ? L.map(x => { const st = x.stats; return `<div class="card"><div class="ch"><b>${esc(x.name)}</b><span class="pl num ${cls(st.net)}">${signed(st.net, 0)}</span></div>
+      <div class="grid3 num"><div><span>Trades</span><b>${st.trades}</b></div><div><span>Win rate</span><b>${st.win_rate}%</b></div><div><span>Days</span><b>${st.days}</b></div>
+      <div><span>Avg win</span><b class="up">${inr(st.avg_win, 0)}</b></div><div><span>Avg loss</span><b class="dn">${inr(st.avg_loss, 0)}</b></div><div><span>Charges</span><b>${inr(st.charges, 0)}</b></div></div></div>`; }).join('')
+      : '<div class="list"><div class="empty">No history before the test.</div></div>'}</div>`;
+  bindAnaTabs();
 }
 function groupList(title, rows, unit) {
   if (!rows || !rows.length) return '';
@@ -681,6 +769,52 @@ async function daySheet(r, day) {
   } catch (e) { $('#sheet').innerHTML = `<div class="grab"></div><div class="empty">${esc(e.message)}</div>`; }
 }
 
+/* ---------- call journal: one call from start to end ---------- */
+function pathChart(j) {
+  const b = j.bars || []; if (b.length < 2) return '<div class="empty" style="padding:24px">The price chart appears once the call has a few minutes of recorded prices.</div>';
+  const s = j.signal, T = j.targets || [], W = 320, H = 150;
+  const lows = b.map(x => x[2]), highs = b.map(x => x[1]);
+  const ref = [s.buy_at, s.sig_sl, ...T].filter(v => v > 0);
+  let mn = Math.min(...lows, ...ref), mx = Math.max(...highs, ...ref); const pad = (mx - mn) * .06 || 1; mn -= pad; mx += pad;
+  const x = i => i / (b.length - 1) * W, y = v => H - (v - mn) / (mx - mn) * H;
+  const path = b.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r[3]).toFixed(1)}`).join('');
+  const band = b.map((r, i) => `${x(i).toFixed(1)},${y(r[1]).toFixed(1)}`).join(' ') + ' ' + b.slice().reverse().map((r, k) => `${x(b.length - 1 - k).toFixed(1)},${y(r[2]).toFixed(1)}`).join(' ');
+  const hl = (v, col, dash) => v > 0 ? `<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''} vector-effect="non-scaling-stroke"/>` : '';
+  const at = iso => { if (!iso) return -1; const m = new Date((iso.endsWith('Z') ? iso : iso + 'Z')).getTime() + 5.5 * 3600e3; const key = new Date(m).toISOString().slice(0, 16).replace('T', ' '); let k = b.findIndex(r => r[0] >= key); return k < 0 ? b.length - 1 : k; };
+  const dots = (j.positions || []).filter(p => p.exit_time).map(p => { const i = at(p.exit_time); return i >= 0 ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.exit_px).toFixed(1)}" r="3.5" fill="${p.net >= 0 ? 'var(--green)' : 'var(--red)'}" stroke="var(--card)" stroke-width="1.5"/>` : ''; }).join('');
+  return `<svg class="spark" style="height:170px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <polygon points="${band}" fill="var(--fill)"/>${hl(s.buy_at, 'var(--blue)', false)}${hl(s.sig_sl, 'var(--red)', true)}${T.map(t => hl(t, 'var(--green)', true)).join('')}
+    <path d="${path}" fill="none" stroke="var(--label)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>${dots}</svg>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Buy at</span><span><i style="background:var(--green)"></i>Targets</span><span><i style="background:var(--red)"></i>SL</span><span>● account exits</span></div>
+    <div class="rlab num" style="padding:2px 10px 0"><span>${esc(b[0][0].slice(11))}</span><span>${esc(b[b.length - 1][0].slice(11))}</span></div>`;
+}
+const scoreCls = v => v == null ? '' : v >= 65 ? 'hi' : v < 40 ? 'lo' : '';
+const fnum = (v, suf = '%') => v == null ? '—' : (v > 0 ? '+' : '') + v + suf;
+async function journalSheet(id) {
+  showSheet('<div class="empty" style="padding:40px">Loading…</div>', 'jr');
+  let j; try { j = await api('/journal?sid=' + id); } catch (e) { if (sheetMode === 'jr') showSheet(`<div class="empty">${esc(e.message)}</div>`, 'jr'); return; }
+  if (sheetMode !== 'jr') return;
+  const s = j.signal, f = j.feat || {}, post = j.post || {};
+  const evName = { ACTIVATED: 'Entry price reached', TARGET: 'Target hit', SL: 'Stop-loss hit', CLOSE_SL: 'Closed at SL', CLOSE_NO_MOVE: 'Closed: no move' };
+  let h = `<div style="padding:0 4px 12px"><div class="mu" style="font-size:13px">${esc(s.channel || '')}${s.source ? ' · ' + esc(s.source) : ''} · ${tIST(s.created_at)} · ${esc(s.mode || '')}</div>
+    <div style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0">${esc(name(s))} ${j.score != null ? `<span class="score ${scoreCls(j.score)}">${j.score}</span>` : ''}</div>
+    <div class="mu num" style="font-size:14px">Buy ${px(s.buy_at)}${s.buy_hi && s.buy_hi !== s.buy_at ? '–' + px(s.buy_hi) : ''} · T ${(j.targets || []).map(px).join(' / ')} · SL ${px(s.sig_sl)} · ${esc(s.status)}</div></div>
+    <div class="list" style="padding:12px 8px 8px">${pathChart(j)}</div>`;
+  if ((j.positions || []).length) h += `<div class="sec"><span>Each account</span></div><div class="list">${j.positions.map(p => `<div class="row" style="cursor:default"><div class="r1"><span class="sym">${esc(p.name)}</span><span class="pl num ${cls(p.net)}">${p.status === 'CLOSED' ? signed(p.net, 0) : esc(p.status)}</span></div>
+      <div class="r2 num"><span>${p.status === 'CLOSED' ? esc(p.exit_reason || '') + ' · ' + tIST(p.exit_time) : p.status === 'OPEN' ? 'Open' : esc(p.exit_reason || '')}</span><span>${p.entry_px ? px(p.entry_px) : ''}${p.exit_px ? ' → ' + px(p.exit_px) : ''}</span></div></div>`).join('')}</div>`;
+  if ((j.checks || []).length) h += `<div class="sec"><span>Strength checks at the call</span><span>${j.score != null ? j.score + ' / 100' : ''}</span></div><div class="list">${j.checks.map(c => `<div class="chk2"><span>${esc(c.label)}</span><b class="${c.ok === true ? 'y' : c.ok === false ? 'n' : 'u'}">${c.ok === true ? 'Yes' : c.ok === false ? 'No' : '—'}</b></div>`).join('')}</div>
+    <div class="note">Recorded only, during the test. The morning analysis checks which of these really pick winners before any of them is used to filter trades.</div>`;
+  if (j.feat) h += `<div class="sec"><span>Context at the call</span></div><div class="list stat num">
+      <div><span>Option, 5 min before</span><b>${fnum(f.opt_ret_5m)}</b></div><div><span>Underlying, 15 min</span><b>${fnum(f.und_ret_15m)}</b></div>
+      <div><span>${esc(f.index || 'Index')} today</span><b>${fnum(f.index_day_chg_pct)}</b></div><div><span>India VIX</span><b>${f.vix != null ? (+f.vix).toFixed(2) : '—'}</b></div>
+      <div><span>Spread</span><b>${f.spread_pct != null ? f.spread_pct + '%' : '—'}</b></div><div><span>Already above Buy At</span><b>${fnum(f.ran_pct)}</b></div>
+      <div><span>Volume vs normal</span><b>${f.vol_surge != null ? f.vol_surge + '×' : '—'}</b></div><div><span>Days to expiry</span><b>${f.days_to_expiry ?? '—'}</b></div>
+      <div><span>Strike from price</span><b>${fnum(f.strike_dist_pct)}</b></div><div><span>IV / delta</span><b>${f.iv ? (+f.iv).toFixed(1) : '—'} / ${f.delta ? (+f.delta).toFixed(2) : '—'}</b></div>
+      <div><span>Source last 10 calls</span><b>${f.source_hit_pct != null ? f.source_hit_pct + '% hit' : '—'}</b></div><div><span>After 1 / 5 / 15 min</span><b>${fnum(post.ret_1m, '')} / ${fnum(post.ret_5m, '')} / ${fnum(post.ret_15m, '')}</b></div></div>`;
+  if ((j.channel_events || []).length) h += `<div class="sec"><span>The channel's own updates</span></div><div class="list">${j.channel_events.map(e => `<div class="kv"><span>${tIST(e.ts)} · ${esc(evName[e.kind] || e.kind)}${e.kind === 'TARGET' && e.n ? ' ' + e.n : ''}</span><b class="num">${px(e.price)}</b></div>`).join('')}</div>`;
+  $('#sheet').innerHTML = '<div class="grab"></div>' + h;
+}
+
 /* ---------- signals ---------- */
 async function renderSig() {
   const rows = await api('/signals?limit=150');
@@ -690,12 +824,15 @@ async function renderSig() {
   for (const s of rows) {
     const dd = dIST(s.created_at);
     if (dd !== day) { if (day) h += '</div>'; h += `<div class="sec"><span>${esc(dd)}</span></div><div class="list">`; day = dd; }
-    h += `<div class="row"><div class="r1"><span class="sym">${esc(name(s))}</span><span class="tag ${T[s.status] || ''}">${esc(s.status)}</span></div>
+    h += `<div class="row" data-sig="${s.id}"><div class="r1"><span class="sym">${esc(name(s))}${s.score != null ? ` <span class="score ${scoreCls(s.score)}">${s.score}</span>` : ''}</span><span class="tag ${T[s.status] || ''}">${esc(s.status)}</span></div>
       <div class="r2 num"><span>${tIST(s.created_at)} · ${esc(s.channel)}</span><span>Buy at ${px(s.buy_at)}${s.fill_px ? ' · filled ' + px(s.fill_px) : ''}</span></div>
       ${s.source ? `<div class="r2"><span>From ${esc(s.source)}</span></div>` : ''}
       ${s.reason ? `<div class="r2"><span>${esc(s.reason)}</span></div>` : ''}</div>`;
   }
+  if (h === lastHtml && V.dataset.t === 'sig') return;
+  lastHtml = h; V.dataset.t = 'sig';
   V.innerHTML = '<div class="fade">' + h + '</div></div>';
+  V.querySelectorAll('[data-sig]').forEach(r => r.onclick = () => journalSheet(+r.dataset.sig));
 }
 
 /* ---------- settings ---------- */
@@ -714,20 +851,29 @@ function notifyBlock() {
   return `<div class="sec"><span>Notifications</span></div><div class="list">
     <div class="cell">${lab('Phone notifications', 'Alerts even when the app is closed')}${sw('nOn', st.on)}</div>
     ${st.on && !st.allowed ? `<div class="cell tap" id="nPerm">${lab('Notifications are blocked', 'Tap to allow them in Android settings')}<span class="chev">›</span></div>` : ''}
-    <div class="cell">${lab('Trade alerts for')}<select id="nRule"><option value="">All accounts</option>${rules.map(r => `<option value="${esc(r)}" ${ar === r ? 'selected' : ''}>${esc(nmOf(r))}</option>`).join('')}</select></div>
-    ${fSw('notify.fills', 'Buys')}${fSw('notify.exits', 'Sells and P&L')}${fSw('notify.locks', 'Risk locks')}${fSw('notify.health', 'Server and price-feed problems')}${fSw('notify.summary', 'Daily summary at 3:20 PM')}</div>
-    <div class="note">The app also warns you if it can't reach the server for a minute during market hours.</div>`;
+    ${fSw('notify.fills', 'Buys')}${fSw('notify.exits', 'Sells and P&L')}${fSw('notify.locks', 'Risk locks')}${fSw('notify.health', 'Server and price-feed problems')}${fSw('notify.summary', 'Evening report at 3:35 PM')}</div>
+    <div class="note">Turn trade alerts on or off, and set profit / loss alerts, inside each account below. The evening report and server warnings always come.</div>`;
 }
 let NAMES = {};
 const nmOf = r => NAMES[r] || r;
 const CH_HINT = { '#Premium': 'Index options', '#StockOptions': 'Stock options', '#Commodity': 'Crude, gold, silver…', '#Equity': 'Cash stocks' };
 const SEGS = [['INDEX', 'Index options', 'NIFTY, SENSEX, BANKNIFTY'], ['STOCK_OPT', 'Stock options', 'Stock CE / PE'], ['COMMODITY', 'Commodity', 'Crude, gold, silver…'], ['EQUITY', 'Equity (cash)', 'Cash stocks']];
+const MOVE_TXT = { t1: 'stop to cost after T1', t2: 'stop to cost after T2', never: 'stop never moves', trail: 'trails after T1' };
 function exitText(G) {
-  if (G.exit === 'channel') return 'As per channel';
-  if (G.exit === 'target') return `Fixed target +${G.tgt}%`;
-  return `Trailing SL (cost +${G.be}%, trail ${G.tg}% from +${G.ts}%)`;
+  let t;
+  if (G.exit === 't1') t = 'Sell all at T1';
+  else if (G.exit === 'channel') t = 'Channel targets, ' + (G.move === 'trail' ? `trails ${G.tg}% after T1` : MOVE_TXT[G.move || 't1']);
+  else if (G.exit === 'half') t = `Half at T1, rest trails ${G.tg}%`;
+  else if (G.exit === 'target') t = `Fixed target +${G.tgt}%`;
+  else if (G.exit === 'manual') t = 'You exit (manual)';
+  else t = `Trailing SL (cost +${G.be}%, trail ${G.tg}% from +${G.ts}%)`;
+  return t + (+G.idle > 0 ? `, out if no new high in ${G.idle} min` : '');
 }
-function segLine(G) { return `${G.lots} lot${G.lots > 1 ? 's' : ''} · ${+G.sl > 0 ? G.sl + '% SL' : 'channel SL'} · ${exitText(G)}`; }
+function slText(G) {
+  const r = G.sl_rule || (+G.sl > 0 ? 'pct' : 'channel');
+  return r === 'channel' ? 'channel SL' : r === 'pct' ? `${G.sl}% SL` : `SL tighter of channel / ${G.sl}%`;
+}
+function segLine(G) { return `${G.lots} lot${G.lots > 1 ? 's' : ''} · ${slText(G)} · ${exitText(G)}`; }
 function accSummary(A) {
   const on = SEGS.filter(([k]) => ((A.segs || {})[k] || {}).on).map(([k, n]) => n.replace(' options', '').replace(' (cash)', ''));
   return `${inr(A.funds, 0)} · ${on.length ? on.join(', ') : 'no segment on'} · loss stop ${inr(A.daily_loss, 0)}`;
@@ -764,7 +910,7 @@ async function renderSet() {
   if (ROLE === 'viewer') return renderViewerSet();
   const c = cfg(), theme = store.get('theme') || 'system';
   let err = '', locks = [];
-  try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
+  try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); noteAccounts(S.accounts); locks = await api('/locks'); } catch (e) { if (e.noCache) throw e; err = e.message; }
   let h = `<div class="fade"><div class="sec"><span>Connection</span></div>
     <div class="list"><div class="cell"><span>Server</span><input type="text" id="url" value="${esc(c.url)}" autocapitalize="off" spellcheck="false"></div>
     <div class="cell"><span>Key</span><input type="password" id="key" value="${esc(c.key)}" autocapitalize="off" spellcheck="false"></div></div>
@@ -772,9 +918,11 @@ async function renderSet() {
     ${err ? `<div class="note err">${esc(err)}</div>` : ''}`;
   if (S) {
     if (locks.length) h += `<div class="sec"><span>Active locks</span></div>${locks.map(lockBanner).join('')}<div style="height:12px"></div>`;
+    const W = S._size_warn || {};
     h += `<div class="sec"><span>Paper accounts</span></div>
-      <div class="list">${rules.map(k => `<div class="cell tap" data-acc="${esc(k)}">${lab(S.accounts[k].name, accSummary(S.accounts[k]))}<span class="chev">›</span></div>`).join('')}</div>
-      <div class="note">Each account takes every signal in its segments that are on, with that segment's lots, stop-loss and exit rule. Tap one to change it.</div>
+      <div class="list">${rules.map(k => `<div class="cell tap" data-acc="${esc(k)}">${lab(S.accounts[k].name + (S.accounts[k].locked ? ' 🔒' : ''), accSummary(S.accounts[k]) + (W[k] ? ' · ⚠ size' : ''))}<span class="chev">›</span></div>`).join('')}
+        ${rules.length < 10 ? '<div class="cell tap" id="addAcc"><span style="color:var(--blue)">+ Add account</span></div>' : ''}</div>
+      <div class="note">🔒 = test account, rules frozen for a fair test. Your own accounts can be changed any time. Tap one to see or change it.</div>
       <div class="sec"><span>Entry rules · all accounts</span></div><div class="list">
       ${fNum('filters.entry_tolerance_pct', 'Max entry above Buy At', 'Measured from the top of the channel\'s Buy At range. Never buys at or above the first target.', '%')}
       ${fSw('filters.skip_index_expiry_day', 'Skip index trades on expiry day', 'NIFTY Tuesday, SENSEX Thursday')}</div>
@@ -782,6 +930,10 @@ async function renderSet() {
     h += notifyBlock();
     h += `<div class="sec"><span>Live account</span></div><div class="list"><div class="cell tap" id="liveRow">${lab('Angel One', 'Connect, check funds, GO LIVE')}<span class="chev">›</span></div></div>
     <div class="sec"><span>Sharing</span></div><div class="list"><div class="cell tap" id="shareRow">${lab('Share a read-only view', 'For someone without Android')}<span class="chev">›</span></div></div>
+    <div class="sec"><span>Data</span></div><div class="list">
+      <div class="cell tap" id="dlTicks">${lab("Download today's prices (CSV)", 'Every call, each second: price, bid, ask, volume, OI')}<span class="chev">›</span></div>
+      <div class="cell tap" id="dlReport">${lab('Download the test report (CSV)', 'Every test trade of every account')}<span class="chev">›</span></div></div>
+    <div class="note">Saved on the server automatically every day and backed up to your free Google Cloud bucket. Downloading is only for a copy on this phone.</div>
     <div class="sec"><span>Security</span></div><div class="list"><div class="cell tap" id="pinRow">${lab(S._pin_set ? 'Change PIN' : 'Set a PIN', 'Needed for GO LIVE')}<span class="chev">›</span></div></div>`;
   }
   h += `<div class="sec"><span>Appearance</span></div>
@@ -800,7 +952,9 @@ async function renderSet() {
   if (!S) return;
   bindUnlocks(V);
   $('#nOn').onchange = e => { if (window.Native && Native.setNotify) Native.setNotify(e.target.checked); setTimeout(renderSet, 600); };
-  $('#nRule').onchange = e => { store.set('arule', e.target.value); if (window.Native && Native.setAlertRule) Native.setAlertRule(e.target.value); toast('Saved'); };
+  if ($('#addAcc')) $('#addAcc').onclick = addAccount;
+  $('#dlTicks').onclick = () => download('/csv?kind=ticks&date=' + istToday(), 'sureshot-prices-' + istToday() + '.csv');
+  $('#dlReport').onclick = () => download('/csv?kind=report', 'sureshot-test-report-' + istToday() + '.csv');
   if ($('#nPerm')) $('#nPerm').onclick = () => Native.openNotifSettings();
   V.querySelectorAll('.cell[data-acc]').forEach(r => r.onclick = () => accSheet(r.dataset.acc));
   $('#liveRow').onclick = openLive;
@@ -824,57 +978,116 @@ async function saveSettings(quiet) {
 }
 /* one account's settings */
 let openSeg = 'INDEX';
-function accSheet(k) {
-  const A = JSON.parse(JSON.stringify(S.accounts[k]));
+const EXIT_OPTS = [['t1', 'Sell all at T1'], ['channel', 'Channel targets'], ['half', 'Half at T1, rest trails'], ['trail', 'Trailing stop-loss'], ['target', 'Fixed target %'], ['manual', 'Manual (you exit)']];
+const MOVE_OPTS = [['t1', 'To cost after T1, then previous target'], ['t2', 'To cost after T2'], ['never', 'Never'], ['trail', 'Trail after T1']];
+const SLR_OPTS = [['tighter', 'Tighter of channel SL and your %'], ['pct', 'Your % below the buy price'], ['channel', "Channel's SL"]];
+function download(path, nm) {
+  const c = cfg();
+  if (window.Native && Native.download) {
+    toast('Downloading…');
+    const id = 'd' + (++seq);
+    waiting[id] = r => toast(r && r.ok ? 'Saved to ' + r.where : 'Download failed: ' + ((r && r.error) || ''));
+    Native.download(id, c.url + path, c.key, nm);
+  } else toast('Update the app to download files');
+}
+function addAccount() {
+  const keys = Object.keys(S.accounts);
+  let n = 1; while (keys.includes('m' + n)) n++;
+  const base = JSON.parse(JSON.stringify(S.accounts.m1 || S.accounts[keys[0]]));
+  Object.assign(base, { name: 'My account ' + n, locked: false, test: false, test_from: null, manual: true, notify: true });
+  accSheet('m' + n, base);
+}
+function accSheet(k, fresh) {
+  const A = JSON.parse(JSON.stringify(fresh || S.accounts[k]));
+  const isNew = !!fresh, W = (S._size_warn || {})[k] || [];
   const num = (id, label, val, sub, unit) => `<div class="cell">${lab(label + (unit ? ' (' + unit + ')' : ''), sub)}<input type="number" inputmode="decimal" id="${id}" value="${esc(val ?? '')}"></div>`;
+  const sel = (id, label, opts, val, sub) => `<div class="cell">${lab(label, sub)}<select id="${id}">${opts.map(([v, t]) => `<option value="${v}" ${val === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+  const v = id => $('#' + id) ? +$('#' + id).value : undefined;
   const rd = () => {
-    A.name = $('#aName').value.trim(); A.funds = +$('#aFunds').value; A.daily_loss = +$('#aLoss').value;
-    A.overnight = $('#aOn').checked; A.profit_lock = $('#aPl').checked;
-    if ($('#aPlAt')) { A.pl_at = +$('#aPlAt').value; A.pl_keep = +$('#aPlKeep').value; }
+    if (A.locked) return;
+    A.name = $('#aName').value.trim(); A.funds = v('aFunds'); A.daily_loss = v('aLoss');
+    A.btst = $('#aBt').checked; A.profit_lock = $('#aPl').checked;
+    if ($('#aPlAt')) { A.pl_at = v('aPlAt'); A.pl_keep = v('aPlKeep'); }
     document.querySelectorAll('.segon').forEach(x => A.segs[x.dataset.k].on = x.checked);
     const G = A.segs[openSeg];
     if ($('#gLots')) {
-      G.lots = +$('#gLots').value; G.sl = +$('#gSl').value;
-      if ($('#gBe')) { G.be = +$('#gBe').value; G.ts = +$('#gTs').value; G.tg = +$('#gTg').value; }
-      if ($('#gTgt')) G.tgt = +$('#gTgt').value;
+      G.lots = v('gLots'); G.sl_rule = $('#gSlr').value; if ($('#gSl')) G.sl = v('gSl');
+      G.exit = $('#gExit').value; G.idle = v('gIdle') || 0;
+      if ($('#gMove')) G.move = $('#gMove').value;
+      if ($('#gTg')) G.tg = v('gTg');
+      if ($('#gBe')) { G.be = v('gBe'); G.ts = v('gTs'); }
+      if ($('#gTgt')) G.tgt = v('gTgt');
     }
   };
+  const rdNotify = () => { A.notify = $('#aNt').checked; if ($('#aUp')) { A.alert_up = v('aUp') || 0; A.alert_step = v('aStep') || 0; A.alert_dn = v('aDn') || 0; } };
   const segCard = ([key, title, hint]) => {
     const G = A.segs[key], open = key === openSeg;
     let h = `<div class="list"><div class="cell tap" data-seg="${key}">${lab(title, open ? hint : (G.on ? segLine(G) : 'Off'))}<span style="display:flex;align-items:center;gap:10px">${sw('', G.on, `class="segon" data-k="${key}"`)}<span class="chev">${open ? '⌄' : '›'}</span></span></div>`;
     if (open) {
-      h += num('gLots', 'Lots per trade', G.lots, key === 'INDEX' ? 'Example: 10 lots of NIFTY = 650 qty' : '')
-        + num('gSl', 'Stop-loss', G.sl, '0 = the channel\'s SL. 20 → buy ₹100, sold at ₹80', '%')
-        + `<div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${[['trail', 'Trailing SL'], ['channel', 'As per channel'], ['target', 'Fixed target']].map(([v, t]) => `<button data-ex="${v}" class="${G.exit === v ? 'on' : ''}">${t}</button>`).join('')}</div></div>`
-        + (G.exit === 'trail' ? num('gBe', 'Move stop to cost at', G.be, 'Once up this much, the trade can\'t turn into a loss', '%') + num('gTs', 'Start trailing at', G.ts, 'Trailing begins at this gain', '%') + num('gTg', 'Trail gap', G.tg, 'The stop stays this far below the highest price', '%') : '')
+      const slr = G.sl_rule || (+G.sl > 0 ? 'pct' : 'channel');
+      h += num('gLots', 'Lots per trade', G.lots, key === 'INDEX' ? 'Example: 2 lots of NIFTY = 130 qty' : '')
+        + sel('gSlr', 'Stop-loss', SLR_OPTS, slr)
+        + (slr !== 'channel' ? num('gSl', 'Stop-loss', G.sl, '20 → buy ₹100, stop ₹80', '%') : '')
+        + sel('gExit', 'Exit', EXIT_OPTS, G.exit)
+        + (G.exit === 'channel' ? sel('gMove', 'Move the stop', MOVE_OPTS, G.move || 't1', 'After targets are reached') : '')
+        + ((G.exit === 'channel' && G.move === 'trail') || G.exit === 'half' ? num('gTg', 'Trail gap', G.tg, 'The stop stays this far below the highest price', '%') : '')
+        + (G.exit === 'trail' ? num('gBe', 'Move stop to cost at', G.be, "Once up this much, the trade can't turn into a loss", '%') + num('gTs', 'Start trailing at', G.ts, 'Trailing begins at this gain', '%') + num('gTg', 'Trail gap', G.tg, 'The stop stays this far below the highest price', '%') : '')
         + (G.exit === 'target' ? num('gTgt', 'Book profit at', G.tgt, 'The whole trade is sold at this gain', '%') : '')
+        + num('gIdle', 'Sell if no new high for', G.idle || 0, '0 = off. BTST calls are never sold by this.', 'min')
         + `<div class="note" id="gEx" style="margin:0;padding:10px 16px">${exampleText(G, key)}</div>`;
     }
     return h + '</div>';
   };
   const draw = () => {
-    showSheet(`<div style="padding:0 4px 10px"><div style="font-size:22px;font-weight:700">${esc(A.name)}</div>
-      <div class="mu" style="font-size:14px;margin-top:4px">Every signal in a segment that's on is taken. Each segment has its own lots, stop-loss and exit rule.</div></div>
+    const L = !!A.locked;
+    showSheet(`<div style="padding:0 4px 10px"><div style="font-size:22px;font-weight:700">${esc(A.name)}${A.test ? '<span class="badge lk">Test</span>' : A.manual ? '<span class="badge mn">Yours</span>' : ''}</div>
+      <div class="mu" style="font-size:14px;margin-top:4px">${A.test ? 'A test account: it differs from the other test accounts only in how it exits.' : 'Every signal in a segment that\'s on is taken. Each segment has its own lots, stop-loss and exit.'}</div></div>
+    ${W.length ? `<div class="warn2">${W.map(esc).join('<br>')}</div>` : ''}
+    ${!isNew && A.test ? `<div class="list"><div class="cell">${lab(L ? 'Locked for the test' : 'Unlocked', L ? 'Rules can\'t change, so the test stays fair' : 'Changing a rule restarts this account\'s test results from now')}
+        ${L ? '<button class="mini holdbtn" id="aUnlock">Hold to unlock</button>' : '<button class="mini" id="aLock">Lock</button>'}</div></div>` : ''}
+    <fieldset class="ro2" ${L ? 'disabled' : ''}>
     <div class="sec"><span>Account</span></div>
     <div class="list">
       <div class="cell"><span>Name</span><input type="text" id="aName" maxlength="16" value="${esc(A.name)}"></div>
       ${num('aFunds', 'Funds', A.funds, 'Paper money in this account', '₹')}
-      ${num('aLoss', 'Daily loss stop', A.daily_loss, 'Booked + open loss + charges. When hit, all open trades are sold and no new trades today. 0 = off', '₹')}
-      <div class="cell">${lab('Overnight trades', 'BTST / positional calls held overnight. A gap next morning can jump past the stop-loss.')}${sw('aOn', A.overnight)}</div>
+      ${num('aLoss', 'Daily loss limit', A.daily_loss, 'Booked + open loss + charges. When hit, all open trades are sold and no new trades today. 0 = off', '₹')}
+      <div class="cell">${lab('BTST calls', 'Bought today, held overnight, sold by the channel\'s rule or 3:15 PM the next day')}${sw('aBt', A.btst ?? A.overnight)}</div>
       <div class="cell">${lab('Profit lock', 'After the day\'s profit reaches the amount below, stop new trades if it falls back to the share you keep')}${sw('aPl', A.profit_lock)}</div>
       ${A.profit_lock ? num('aPlAt', 'Profit lock starts at', A.pl_at, '', '₹') + num('aPlKeep', 'Keep at least', A.pl_keep, 'Of the day\'s best profit', '%') : ''}</div>
     <div class="sec"><span>Segments</span></div>
     ${SEGS.map(segCard).join('')}
+    </fieldset>
+    <div class="sec"><span>Notifications</span></div>
+    <div class="list"><div class="cell">${lab('Alerts for this account', 'Buys, sells, and the alerts below')}${sw('aNt', A.notify !== false)}</div>
+      ${A.notify !== false ? num('aUp', 'Profit alert at', A.alert_up || 0, '0 = off. Then again every step below', '%') + num('aStep', 'Then every', A.alert_step || 0, '', '%') + num('aDn', 'Loss alert at', A.alert_dn || 0, '0 = off', '−%') : ''}</div>
     <div class="note err" id="aErr" style="margin:-6px 4px 12px"></div>
-    <button class="btn" id="aSave">Save ${esc(A.name)}</button>`, 'acc');
-    document.querySelectorAll('[data-seg]').forEach(c => c.onclick = e => { if (e.target.closest('.sw')) return; rd(); openSeg = c.dataset.seg; draw(); });
-    document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { rd(); A.segs[openSeg].exit = b.dataset.ex; draw(); });
+    <button class="btn" id="aSave">${isNew ? 'Add ' + esc(A.name) : 'Save ' + esc(A.name)}</button>
+    ${!isNew && !L && Object.keys(S.accounts).length > 1 ? '<button class="btn ghost" id="aDel">Delete this account</button>' : ''}`, 'acc');
+    document.querySelectorAll('[data-seg]').forEach(c => c.onclick = e => { if (e.target.closest('.sw') || A.locked) { if (A.locked) { openSeg = c.dataset.seg; draw(); } return; } rd(); openSeg = c.dataset.seg; draw(); });
+    ['gExit', 'gSlr', 'gMove'].forEach(id => { if ($('#' + id)) $('#' + id).onchange = () => { rd(); draw(); }; });
     $('#aPl').onchange = () => { rd(); draw(); };
-    document.querySelectorAll('#sheet input[type=number]').forEach(x => x.addEventListener('input', () => { try { rd(); $('#gEx').innerHTML = exampleText(A.segs[openSeg], openSeg); } catch (e) {} }));
+    $('#aNt').onchange = () => { rd(); rdNotify(); A.notify = $('#aNt').checked; draw(); };
+    document.querySelectorAll('#sheet input[type=number]').forEach(x => x.addEventListener('input', () => { try { rd(); if ($('#gEx')) $('#gEx').innerHTML = exampleText(A.segs[openSeg], openSeg); } catch (e) {} }));
+    if ($('#aLock')) $('#aLock').onclick = async () => { try { S = Object.assign(await api('/acc_lock', 'POST', { rule: k, on: true }), {}); cache['/settings'] = S; noteAccounts(S.accounts); toast('Locked'); accSheet(k); } catch (e) { $('#aErr').textContent = e.message; } };
+    if ($('#aUnlock')) {
+      const b = $('#aUnlock'); let t = null;
+      b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('holding'); b.textContent = 'Keep holding…';
+        t = setTimeout(async () => { t = null; b.classList.remove('holding');
+          try { S = Object.assign(await api('/acc_lock', 'POST', { rule: k, on: false }), {}); cache['/settings'] = S; noteAccounts(S.accounts); toast('Unlocked. A rule change restarts its test.'); accSheet(k); }
+          catch (err) { $('#aErr').textContent = err.message; } }, 2000); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (t) { clearTimeout(t); t = null; b.classList.remove('holding'); b.textContent = 'Hold to unlock'; } }));
+    }
     $('#aSave').onclick = async () => {
-      rd();
-      const all = Object.assign({}, S.accounts, { [k]: A });
-      try { S = Object.assign(await api('/settings', 'POST', { accounts: all }), { _pin_set: S._pin_set }); cache['/settings'] = S; NAMES[k] = A.name; closeSheet(); toast('Saved'); renderSet(); }
+      rd(); rdNotify();
+      const all = Object.assign(JSON.parse(JSON.stringify(S.accounts)), { [k]: A });
+      try { S = Object.assign(await api('/settings', 'POST', { accounts: all }), {}); cache['/settings'] = S; NAMES[k] = A.name; noteAccounts(S.accounts); rules = Object.keys(S.accounts); closeSheet(); toast(isNew ? 'Account added' : 'Saved'); renderSet(); }
+      catch (e) { $('#aErr').textContent = e.message; }
+    };
+    if ($('#aDel')) $('#aDel').onclick = async () => {
+      const b = $('#aDel');
+      if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = 'Tap again to delete ' + A.name; setTimeout(() => { if (b.isConnected) { delete b.dataset.arm; b.textContent = 'Delete this account'; } }, 3000); return; }
+      const all = JSON.parse(JSON.stringify(S.accounts)); delete all[k];
+      try { S = Object.assign(await api('/settings', 'POST', { accounts: all }), {}); cache['/settings'] = S; rules = Object.keys(S.accounts); if (rule === k) { rule = rules[0]; store.set('rule', rule); } closeSheet(); toast('Deleted'); renderSet(); }
       catch (e) { $('#aErr').textContent = e.message; }
     };
   };
@@ -882,19 +1095,24 @@ function accSheet(k) {
 }
 function exampleText(G, key) {
   const lot = { INDEX: 65, STOCK_OPT: 125, COMMODITY: 100, EQUITY: 1 }[key] || 65, L = +G.lots || 1, q = L * lot, b = 100;
-  const slTxt = +G.sl > 0 ? `the stop is ₹${(b * (1 - G.sl / 100)).toFixed(0)}, so the most this trade can lose is about ${inr(q * b * G.sl / 100, 0)}` : 'the stop is the channel\'s SL from the call';
+  const r = G.sl_rule || (+G.sl > 0 ? 'pct' : 'channel');
+  const slTxt = r === 'channel' ? "the stop is the channel's SL from the call"
+    : r === 'pct' ? `the stop is ₹${(b * (1 - G.sl / 100)).toFixed(0)}, so the most this trade can lose is about ${inr(q * b * G.sl / 100, 0)}`
+    : `the stop is the channel's SL or ₹${(b * (1 - G.sl / 100)).toFixed(0)}, whichever is higher`;
   let ex = '';
   if (G.exit === 'trail') {
     const be = +G.be, ts = +G.ts, tg = +G.tg, top = 150;
     ex = `At ₹${(b * (1 + be / 100)).toFixed(0)} (+${be}%) the stop moves to ₹${b}. From ₹${(b * (1 + ts / 100)).toFixed(0)} it trails ${tg}% below the high: if the price runs to ₹${top}, the stop is ₹${(top * (1 - tg / 100)).toFixed(0)}.`;
   } else if (G.exit === 'channel') {
     const split = k => { if (L >= k) { const p = Array(k).fill(Math.floor(L / k)); p[k - 1] += L % k; return p; } const p = Array(k).fill(0); for (let i = 0; i < L - 1; i++) p[i] = 1; p[k - 1] += 1; return p; };
-    const p3 = split(3);
-    ex = `With 3 channel targets, it sells ${p3.map((n, i) => `${n} at T${i + 1}`).filter(x => !x.startsWith('0')).join(', ')}. After T1 the stop on the rest moves to ₹${b}, after T2 to the T1 price.`;
-  } else {
-    ex = `The whole trade is sold at ₹${(b * (1 + G.tgt / 100)).toFixed(0)} (+${G.tgt}%).`;
-  }
-  return `<b>Example</b>: buy at ₹${b}, ${L} lot${L > 1 ? 's' : ''} (${q} qty): ${slTxt}. ${ex}`;
+    const p3 = split(3), mv = G.move || 't1';
+    ex = `With 3 channel targets it sells ${p3.map((n, i) => `${n} at T${i + 1}`).filter(x => !x.startsWith('0')).join(', ')}. ` +
+      (mv === 't1' ? 'After T1 the stop on the rest moves to cost, after T2 to the T1 price.' : mv === 't2' ? 'The stop stays where it is until T2, then moves to cost.' : mv === 'never' ? 'The stop never moves.' : `After T1 the stop trails ${G.tg}% below the highest price.`);
+  } else if (G.exit === 't1') ex = 'At the channel\'s first target the whole trade is sold.';
+  else if (G.exit === 'half') ex = L > 1 ? `At T1, ${Math.floor(L / 2)} of ${L} lots are sold; the rest trails ${G.tg}% below the highest price.` : `With 1 lot nothing is sold at T1: from T1 the stop trails ${G.tg}% below the highest price.`;
+  else if (G.exit === 'manual') ex = 'Nothing is sold automatically except the stop-loss, the daily loss limit and the 3:15 PM close: you exit with the buttons on each position.';
+  else ex = `The whole trade is sold at ₹${(b * (1 + G.tgt / 100)).toFixed(0)} (+${G.tgt}%).`;
+  return `<b>Example</b>: buy at ₹${b}, ${L} lot${L > 1 ? 's' : ''} (${q} qty): ${slTxt}. ${ex}${+G.idle > 0 ? ` If it makes no new high for ${G.idle} minutes, it's sold.` : ''}`;
 }
 function pinSheet() {
   const has = S._pin_set;
@@ -922,19 +1140,28 @@ async function openLive() {
     h += lg.ok ? `<div class="sub" style="margin-top:10px">Available funds</div><div class="livebig num">${inr(f.available)}</div>
         <div class="sub">Client ${esc(L.client_id)} · updated ${f.at ? tIST(f.at) : '—'}</div>`
       : `<div style="margin-top:10px;color:#ff3b30">Login failed: ${esc(lg.error || 'waiting for first login…')}</div>`;
-    if (L.cfg && L.cfg.rule) h += `<div class="sub" style="margin-top:8px">${st === 'live' ? 'Following' : 'Dry run follows'} ${esc(nmOf(L.cfg.rule))} · its channels, lots, stop-loss, exits and daily loss stop</div>`;
+    if (L.cfg && L.cfg.rule && st === 'live') h += `<div class="sub" style="margin-top:8px">Following ${esc(nmOf(L.cfg.rule))} · its lots, stop-loss, exits and daily loss limit</div>`;
   } else h += '<div class="sub" style="margin-top:10px">Enter your Angel One trading API details once. They are stored only on your server, never in the app or in chat.</div>';
   h += '</div></div>';
   if (st === 'live') h += `<button class="estop" id="lvEm">Hold for emergency stop</button>
       <div class="sub2">Hold 2 seconds: stops live trading now and sells every open live position.</div>
       <button class="btn plain" id="lvStop">STOP LIVE</button>`;
   else if (L.creds_set && lg.ok) {
-    h += `<div class="sec"><span>Dry run</span></div><div class="list"><div class="cell" style="padding:8px 12px"><div class="seg" style="flex:1">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(nmOf(r))}</button>`).join('')}</div></div></div>
-      <div class="note">Pick an account to rehearse: every real order it would place is built and logged below, but nothing is sent.</div>
+    const D = L.dry || {}, t = D.today || {}, T = D.total || {}, P = (L.params || {})[D.rule];
+    h += `<div class="sec"><span>Dry run · no real orders</span></div>
+      <div class="chips" style="margin:0 0 10px">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(nmOf(r))}</button>`).join('')}</div>
+      <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45"><b>Following ${esc(nmOf(D.rule))}</b><div class="mu" style="margin-top:4px">${P ? esc(ruleText(P)) + ` Capital ${inr(P.funds, 0)} (virtual).` : ''}</div></div>
+      <div class="list stat num">
+        <div><span>Dry run today</span><b class="${cls(t.net)}">${signed(t.net || 0, 0)}</b></div><div><span>Paper account today</span><b class="${cls(t.paper)}">${signed(t.paper || 0, 0)}</b></div>
+        <div><span>Since the test start</span><b class="${cls(T.net)}">${signed(T.net || 0, 0)}</b></div><div><span>Slippage (paper − dry)</span><b>${inr(T.slippage || 0, 0)}</b></div>
+        <div><span>Would fail / missed</span><b>${T.failed || 0} / ${T.missed || 0}</b></div><div><span>Real money needed</span><b>${inr((D.money_needed || {}).max || 0, 0)}</b></div></div>
+      <div class="note">Every order is built exactly as live would send it, checked against Angel's rules, then filled at the real bid/ask about a second later. Funds never block it. Real money needed is the most that was in trades at once, so you know what to add before going live (you have ${inr(f.available)}).</div>
+      ${(D.by_day || []).length ? `<div class="sec"><span>Dry run by day</span></div><div class="list">${D.by_day.slice(0, 15).map(x => `<div class="kv"><span>${esc(dIST(x.day + 'T06:00:00'))} · ${x.trades} trade${x.trades === 1 ? '' : 's'}</span><b class="num"><span class="${cls(x.net)}">${signed(x.net, 0)}</span> <span class="mu">vs ${signed(x.paper, 0)}</span></b></div>`).join('')}</div>` : ''}
       <button class="btn green" id="lvGo">GO LIVE</button>`;
   }
   const today = (L.today || []).filter(o => o.kind);
-  if (today.length) h += `<div class="sec"><span>Today's ${st === 'live' ? 'live' : 'dry-run'} orders</span></div><div class="list">` + today.slice(0, 40).map(o => `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.symbol)}</span><span class="tag ${/SENT|DRY/.test(o.status) ? 'ok' : 'bad'}">${esc(o.status)}</span></div><div class="r2 num"><span>${tIST(o.ts)} · ${esc(o.kind)} · ${esc(o.product)}</span><span>${o.qty} @ ${px(o.price)}${o.trigger ? ' · trg ' + px(o.trigger) : ''}</span></div></div>`).join('') + '</div>';
+  const stTag = o => /FILLED|SENT/.test(o.status) ? 'ok' : /FAIL|REJECT|MISSED/.test(o.status) ? 'bad' : '';
+  if (today.length) h += `<div class="sec"><span>Today's ${st === 'live' ? 'live' : 'dry-run'} orders</span></div><div class="list">` + today.slice(0, 40).map(o => `<div class="row"><div class="r1"><span class="sym"><span class="tag ${o.side === 'BUY' ? 'buy' : 'sell'}">${o.side}</span> ${esc(o.symbol)}</span><span class="tag ${stTag(o)}">${esc((o.status || '').replace('DRY ', ''))}</span></div><div class="r2 num"><span>${tIST(o.ts)} · ${esc(o.kind)}</span><span>${o.qty} @ ${px(o.price)}${o.fill_px ? ' → ' + px(o.fill_px) : ''}${o.trigger ? ' · trg ' + px(o.trigger) : ''}</span></div>${o.chk && o.chk !== 'OK' ? `<div class="r2"><span class="dn">${esc(o.chk)}</span></div>` : o.status === 'DRY MISSED' ? `<div class="r2"><span class="dn">${esc(o.note || '')}</span></div>` : ''}</div>`).join('') + '</div>';
   h += `<div class="sec"><span>${L.creds_set ? 'Change' : 'Connect'} account</span></div><div class="list"><div class="livebox">
     <input class="f" id="cApi" placeholder="Trading API key" autocomplete="off" autocapitalize="off">
     <input class="f" id="cCli" placeholder="Client ID (e.g. B123456)" autocomplete="off" autocapitalize="characters">
@@ -1042,11 +1269,26 @@ window.__resume = () => { paused = false; applyTheme(); if (tab === 'pos') strea
 async function boot() {
   try { ROLE = (await api('/whoami')).role || 'owner'; } catch (e) {}
   document.body.classList.toggle('ro', ROLE === 'viewer');
-  try { S = await api('/settings'); rules = Object.keys(S.rules || {}); if (!rules.includes(rule)) rule = rules[0] || ''; setMode(S.mode); } catch (e) { rules = []; }
+  try { S = await api('/settings'); rules = Object.keys(S.rules || {}); if (!rules.includes(rule)) rule = rules[0] || ''; setMode(S.mode); noteAccounts(S.accounts);
+    NAMES = Object.fromEntries(rules.map(k => [k, (S.accounts[k] || {}).name || k])); } catch (e) { rules = []; }
   if (window.Native && Native.saveConfig && cfg().key) Native.saveConfig(cfg().url, cfg().key);
-  if (store.get('arule') == null && rules.length) { store.set('arule', rule || rules[0]); if (window.Native && Native.setAlertRule) Native.setAlertRule(rule || rules[0]); }
-  renderSeg();
+  if (!store.get('arule_v3')) { store.set('arule', ''); store.set('arule_v3', '1'); if (window.Native && Native.setAlertRule) Native.setAlertRule(''); }   // alerts are switched per account now
+  renderSeg(); refreshHealth();
 }
+/* data light: green = prices recorded fine today, amber = the price feed had a gap */
+let healthAt = 0;
+async function refreshHealth() {
+  if (ROLE === 'viewer' || cacheOnly) return;
+  healthAt = Date.now();
+  try {
+    const r = await raw('GET', '/health'); if (r.code !== 200) return;
+    const h = JSON.parse(r.body), el = $('#hl');
+    el.style.display = 'inline-flex'; el.className = 'hl ' + h.status;
+    $('#hlTxt').textContent = h.status === 'green' ? 'Data' : 'Data gap';
+    el.title = h.note;
+  } catch (e) {}
+}
+setInterval(() => { if (!paused && Date.now() - healthAt > 60000) refreshHealth(); }, 15000);
 boot().then(() => { go(cfg().key ? 'pos' : 'set'); if (cfg().key) setTimeout(prefetch, 1500); });
 </script>
 </body>

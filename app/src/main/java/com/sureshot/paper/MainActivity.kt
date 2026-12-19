@@ -35,6 +35,49 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Saves a file from the server (a CSV) into the phone's Downloads folder; answers through window.__native(id, {ok, where}). */
+        @JavascriptInterface
+        fun download(id: String, url: String, key: String, name: String) {
+            pool.execute {
+                val res = try {
+                    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    if (c is javax.net.ssl.HttpsURLConnection) Net.pin(this@MainActivity, c)
+                    c.connectTimeout = 8000; c.readTimeout = 120000
+                    c.setRequestProperty("X-Key", key)
+                    val code = c.responseCode
+                    if (code != 200) {
+                        val msg = try { JSONObject(c.errorStream?.bufferedReader()?.readText() ?: "{}").optString("error", "") } catch (_: Exception) { "" }
+                        "{\"ok\":false,\"error\":" + JSONObject.quote(if (msg.isNotEmpty()) msg else "server answered $code") + "}"
+                    } else {
+                        val cd = c.getHeaderField("Content-Disposition") ?: ""
+                        val fname = Regex("filename=\"([^\"]+)\"").find(cd)?.groupValues?.get(1) ?: name
+                        val mime = c.contentType ?: "text/csv"
+                        val where: String
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            val v = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fname)
+                                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+                                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                            }
+                            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)
+                                ?: throw Exception("couldn't create the file")
+                            contentResolver.openOutputStream(uri)!!.use { out -> c.inputStream.use { it.copyTo(out) } }
+                            where = "Downloads/" + fname
+                        } else {
+                            val dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                            val f = java.io.File(dir, fname)
+                            f.outputStream().use { out -> c.inputStream.use { it.copyTo(out) } }
+                            where = f.absolutePath
+                        }
+                        "{\"ok\":true,\"where\":" + JSONObject.quote(where) + "}"
+                    }
+                } catch (e: Exception) {
+                    "{\"ok\":false,\"error\":" + JSONObject.quote(e.message ?: "download failed") + "}"
+                }
+                web.post { web.evaluateJavascript("window.__native(" + JSONObject.quote(id) + "," + res + ")", null) }
+            }
+        }
+
         @JavascriptInterface
         fun isDark(): Boolean =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
