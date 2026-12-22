@@ -1225,9 +1225,9 @@ function pinSheet() {
 }
 
 /* ---------- live account ---------- */
-async function openLive() {
-  showSheet('<div class="empty" style="padding:40px">Loading…</div>', 'live');
-  let L; try { L = await api('/live'); } catch (e) { showSheet(`<div class="empty"><b>Not connected</b>${esc(e.message)}</div>`, 'live'); return; }
+async function openLive(view) {
+  if (!view) showSheet('<div class="empty" style="padding:40px">Loading…</div>', 'live');
+  let L; try { L = await api('/live' + (view ? '?rule=' + encodeURIComponent(view) : '')); } catch (e) { showSheet(`<div class="empty"><b>Not connected</b>${esc(e.message)}</div>`, 'live'); return; }
   if (L.names) NAMES = Object.assign(NAMES, L.names);
   const st = L.state, f = L.funds || {}, lg = L.login || {};
   const badge = st === 'live' ? '<span class="tag bad">LIVE · real money</span>' : st === 'ready' ? '<span class="tag ok">READY · dry run</span>' : '<span class="tag">NOT CONNECTED</span>';
@@ -1244,14 +1244,20 @@ async function openLive() {
       <button class="btn plain" id="lvStop">STOP LIVE</button>`;
   else if (L.creds_set && lg.ok) {
     const D = L.dry || {}, t = D.today || {}, T = D.total || {}, P = (L.params || {})[D.rule];
-    h += `<div class="sec"><span>Dry run · no real orders</span></div>
-      <div class="chips" style="margin:0 0 10px">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${L.cfg && L.cfg.rule === r ? 'on' : ''}">${esc(nmOf(r))}</button>`).join('')}</div>
-      <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45"><b>Following ${esc(nmOf(D.rule))}</b><div class="mu" style="margin-top:4px">${P ? esc(ruleText(P)) + ` Capital ${inr(P.funds, 0)} (virtual).` : ''}</div></div>
+    const all = L.dry_all || [];
+    h += `<div class="sec"><span>Dry run · every account · no real orders</span></div>
+      ${all.length ? `<div class="list"><div class="cmp hd"><span>Account</span><span>Dry run</span><span>Paper</span><span>Gap</span></div>
+        ${all.map(a => { const T2 = a.total || {}; return `<div class="cmp tap" data-dr="${esc(a.rule)}"><span style="font-weight:600">${esc(a.name)}</span><span class="num ${cls(T2.net)}">${signed(T2.net || 0, 0)}</span><span class="num ${cls(T2.paper)}">${signed(T2.paper || 0, 0)}</span><span class="num">${signed((T2.net || 0) - (T2.paper || 0), 0)}</span>
+          <span class="sub3">${T2.trades || 0} done · ${T2.missed || 0} missed · ${T2.failed || 0} would fail${T2.open ? ' · ' + T2.open + ' open' : ''}</span></div>`; }).join('')}</div>
+        <div class="note">Since each account's first dry-run order. Tap an account for its trades.</div>` : ''}
+      <div class="chips" style="margin:0 0 10px">${L.rules.map(r => `<button data-dr="${esc(r)}" class="${D.rule === r ? 'on' : ''}">${esc(nmOf(r))}</button>`).join('')}</div>
+      <div class="list" style="padding:12px 16px;font-size:14px;line-height:1.45"><b>${esc(nmOf(D.rule))}</b><div class="mu" style="margin-top:4px">${P ? esc(ruleText(P)) + ` Capital ${inr(P.funds, 0)} (virtual).` : ''}</div></div>
       <div class="list stat num">
         <div><span>Dry run today</span><b class="${cls(t.net)}">${signed(t.net || 0, 0)}</b></div><div><span>Paper account today</span><b class="${cls(t.paper)}">${signed(t.paper || 0, 0)}</b></div>
-        <div><span>Since the test start</span><b class="${cls(T.net)}">${signed(T.net || 0, 0)}</b></div><div><span>Slippage (paper − dry)</span><b>${inr(T.slippage || 0, 0)}</b></div>
+        <div><span>Since the dry run started</span><b class="${cls(T.net)}">${signed(T.net || 0, 0)}</b></div><div><span>Slippage (paper − dry)</span><b>${inr(T.slippage || 0, 0)}</b></div>
         <div><span>Would fail / missed</span><b>${T.failed || 0} / ${T.missed || 0}</b></div><div><span>Real money needed</span><b>${inr((D.money_needed || {}).max || 0, 0)}</b></div></div>
-      <div class="note">Every order is built exactly as live would send it, checked against Angel's rules, then filled at the real bid/ask about a second later. Funds never block it. Real money needed is the most that was in trades at once, so you know what to add before going live (you have ${inr(f.available)}).</div>
+      <div class="note">Every order is built exactly as live would send it, checked against Angel's rules, then filled at the real bid/ask about a second later. A target sale waits at its price like a real take-profit order. Funds never block it. Real money needed is the most that was in trades at once, so you know what to add before going live (you have ${inr(f.available)}).</div>
+      ${(D.trades || []).length ? `<div class="sec"><span>Trade by trade · dry run vs paper</span></div><div class="list">${D.trades.slice(0, 30).map(x => `<div class="row"><div class="r1"><span class="sym">${esc(x.name)}</span><span class="num"><span class="${cls(x.dry)}">${x.dry == null ? '—' : signed(x.dry, 0)}</span> <span class="mu">vs ${x.paper == null ? 'open' : signed(x.paper, 0)}</span></span></div><div class="r2"><span>${esc(dIST(x.time))} · ${esc(x.state === 'done' ? 'done' : x.state)}</span><span class="${x.state === 'missed' || x.state === 'failed' ? 'dn' : 'mu'}" style="text-align:right">${esc(x.why || '')}</span></div></div>`).join('')}</div>` : ''}
       ${(D.by_day || []).length ? `<div class="sec"><span>Dry run by day</span></div><div class="list">${D.by_day.slice(0, 15).map(x => `<div class="kv"><span>${esc(dIST(x.day + 'T06:00:00'))} · ${x.trades} trade${x.trades === 1 ? '' : 's'}</span><b class="num"><span class="${cls(x.net)}">${signed(x.net, 0)}</span> <span class="mu">vs ${signed(x.paper, 0)}</span></b></div>`).join('')}</div>` : ''}
       <button class="btn green" id="lvGo">GO LIVE</button>`;
   }
@@ -1273,7 +1279,7 @@ async function openLive() {
       toast('Saved. Logging in…'); setTimeout(openLive, 6000); }
     catch (e) { $('#cErr').textContent = e.message; }
   };
-  document.querySelectorAll('[data-dr]').forEach(b => b.onclick = async () => { try { await api('/live/dryrun', 'POST', { rule: b.dataset.dr }); openLive(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => openLive(b.dataset.dr));
   if ($('#lvGo')) $('#lvGo').onclick = () => goLive(L);
   if ($('#lvEm')) {
     const b = $('#lvEm'); let h = null;
