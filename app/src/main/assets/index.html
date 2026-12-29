@@ -954,9 +954,11 @@ function slText(G) {
   return r === 'channel' ? 'channel SL' : r === 'pct' ? `${G.sl}% SL` : `SL tighter of channel / ${G.sl}%`;
 }
 function segLine(G) { return `${G.lots} lot${G.lots > 1 ? 's' : ''} · ${slText(G)} · ${exitText(G)}`; }
+function chanName(id) { return ((S._channels || []).find(c => c.id === id) || {}).name || id; }
+function chanText(A) { const c = A.chans || []; return !c.length ? '' : 'only ' + c.map(chanName).join(', '); }
 function accSummary(A) {
   const on = SEGS.filter(([k]) => ((A.segs || {})[k] || {}).on).map(([k, n]) => n.replace(' options', '').replace(' (cash)', ''));
-  return `${inr(A.funds, 0)} · ${on.length ? on.join(', ') : 'no segment on'} · loss stop ${inr(A.daily_loss, 0)}`;
+  return `${inr(A.funds, 0)} · ${on.length ? on.join(', ') : 'no segment on'}${chanText(A) ? ' · ' + chanText(A) : ''} · loss stop ${inr(A.daily_loss, 0)}`;
 }
 async function renderViewerSet() {
   try { S = await api('/settings'); rules = Object.keys(S.accounts || {}); NAMES = Object.fromEntries(rules.map(k => [k, S.accounts[k].name])); } catch (e) { if (e.noCache) throw e; }
@@ -1090,7 +1092,7 @@ function addAccount() {
   const keys = Object.keys(S.accounts);
   let n = 1; while (keys.includes('m' + n)) n++;
   const base = JSON.parse(JSON.stringify(S.accounts.m1 || S.accounts[keys[0]]));
-  Object.assign(base, { name: 'My account ' + n, locked: false, test: false, test_from: null, manual: true, notify: true });
+  Object.assign(base, { name: 'My account ' + n, locked: false, test: false, test_from: null, manual: true, notify: true, chans: [] });
   accSheet('m' + n, base);
 }
 function accSheet(k, fresh) {
@@ -1102,6 +1104,7 @@ function accSheet(k, fresh) {
   const rd = () => {
     if (A.locked) return;
     A.name = $('#aName').value.trim(); A.funds = v('aFunds'); A.daily_loss = v('aLoss');
+    if ($('#aCh') && $('#aCh').value !== 'keep') A.chans = $('#aCh').value ? [$('#aCh').value] : [];
     A.btst = $('#aBt').checked; A.profit_lock = $('#aPl').checked;
     if ($('#aPlAt')) { A.pl_at = v('aPlAt'); A.pl_keep = v('aPlKeep'); }
     document.querySelectorAll('.segon').forEach(x => A.segs[x.dataset.k].on = x.checked);
@@ -1137,7 +1140,7 @@ function accSheet(k, fresh) {
   const draw = () => {
     const L = !!A.locked;
     showSheet(`<div style="padding:0 4px 10px"><div style="font-size:22px;font-weight:700">${esc(A.name)}${A.test ? '<span class="badge lk">Test</span>' : A.manual ? '<span class="badge mn">Yours</span>' : ''}</div>
-      <div class="mu" style="font-size:14px;margin-top:4px">${A.test ? 'A test account: it differs from the other test accounts only in how it exits.' : 'Every signal in a segment that\'s on is taken. Each segment has its own lots, stop-loss and exit.'}</div></div>
+      <div class="mu" style="font-size:14px;margin-top:4px">${A.test ? 'A test account: it differs from the other test accounts only in how it exits.' : 'Every call of its channels in a segment that\'s on is taken. Each segment has its own lots, stop-loss and exit.'}</div></div>
     ${W.length ? `<div class="warn2">${W.map(esc).join('<br>')}</div>` : ''}
     ${!isNew && A.test ? `<div class="list"><div class="cell">${lab(L ? 'Locked for the test' : 'Unlocked', L ? 'Rules can\'t change, so the test stays fair' : 'Changing a rule restarts this account\'s test results from now')}
         ${L ? '<button class="mini holdbtn" id="aUnlock">Hold to unlock</button>' : '<button class="mini" id="aLock">Lock</button>'}</div></div>` : ''}
@@ -1150,6 +1153,9 @@ function accSheet(k, fresh) {
       <div class="cell">${lab('BTST calls', 'Bought today, held overnight, sold by the channel\'s rule or 3:15 PM the next day')}${sw('aBt', A.btst ?? A.overnight)}</div>
       <div class="cell">${lab('Profit lock', 'After the day\'s profit reaches the amount below, stop new trades if it falls back to the share you keep')}${sw('aPl', A.profit_lock)}</div>
       ${A.profit_lock ? num('aPlAt', 'Profit lock starts at', A.pl_at, '', '₹') + num('aPlKeep', 'Keep at least', A.pl_keep, 'Of the day\'s best profit', '%') : ''}</div>
+    ${(S._channels || []).length ? `<div class="sec"><span>Channels</span></div>
+    <div class="list">${sel('aCh', 'Takes calls from', [['', 'All usual channels']].concat((A.chans || []).length > 1 ? [['keep', A.chans.length + ' channels']] : [], S._channels.map(c => [c.id, 'Only ' + c.name])), (A.chans || []).length > 1 ? 'keep' : (A.chans || [])[0] || '',
+      S._channels.some(c => c.pick) ? 'Usual: ' + S._channels.filter(c => !c.pick).map(c => c.name).join(', ') : '')}</div>` : ''}
     <div class="sec"><span>Segments</span></div>
     ${SEGS.map(segCard).join('')}
     </fieldset>
