@@ -203,6 +203,10 @@ input.f { width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10
 .acts button { flex:1; border:0; background:var(--fill); color:var(--blue); font:inherit; font-size:13px; font-weight:600; padding:8px 4px; border-radius:9px; }
 .acts button.red { color:var(--red); }
 .acts button.arm { background:var(--red); color:#fff; }
+.acts.two { margin-top:7px; }
+.over { font-size:13px; color:var(--label2); margin-top:8px; }
+.dayl { margin:14px 0 0; font-size:15px; padding:12px; border-radius:10px; }
+.dayl.set { background:var(--fill); color:var(--label2); }
 .hl { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--label2); margin-right:10px; }
 .hl i { width:7px; height:7px; border-radius:50%; background:var(--label3); }
 .hl.green i { background:var(--green); } .hl.amber i { background:var(--orange); } .hl.amber { color:var(--orange); }
@@ -251,9 +255,9 @@ fieldset.ro2[disabled] .cell { opacity:.55; }
 const $ = s => document.querySelector(s);
 const V = $('#view');
 const store = { get: k => { try { return localStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} } };
-const DEFAULT_SERVER = 'https://35.253.225.194:8765';
+const DEFAULT_SERVER = 'https://35.200.129.146:8765';
 const WEB = !window.Native && /^https?:/.test(location.protocol) && location.port !== '8792';   // opened in a browser from the server
-const WEB_LINK = 'https://35-253-225-194.sslip.io:8443/';
+const WEB_LINK = 'https://35.200.129.146:8765/';
 let ROLE = 'owner';
 (function keyFromLink() {                     // browser link: …/#k=KEY  → remembered on this device, then removed from the address bar
   const m = location.hash.match(/k=([A-Za-z0-9_-]+)/);
@@ -399,21 +403,30 @@ function rangeBar(p) {
     <div class="rlab num"><span>SL ${px(p.stop)}${p.stop_pct != null ? ` (${p.stop_pct >= 0 ? '+' : '−'}${Math.abs(p.stop_pct).toFixed(0)}%)` : ''}</span><span>${p.target ? (p.target_note || 'Target') + ' ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
 }
 function actsHtml(p) {
-  return `<div class="acts" data-acts="${p.id}">${(p.lots || 1) > 1 ? `<button data-x="lot">Exit 1 lot</button>` : ''}<button data-x="cost">SL to cost</button><button data-x="all" class="red">Exit all</button></div>`;
+  return `<div class="acts" data-acts="${p.id}">${(p.lots || 1) > 1 ? `<button data-x="lot">Exit 1 lot</button>` : ''}<button data-x="cost">SL to cost</button><button data-x="all" class="red">Exit all</button></div>${p.hold_ok ? `<div class="acts two" data-acts="${p.id}"><button data-x="${p.hold ? 'intraday' : 'btst'}">${p.hold ? 'Change back to intraday' : 'Hold as BTST'}</button></div>` : ''}`;
+}
+/* F68: when a trade is sold at the latest. p.over is empty on an older server that does not know BTST */
+function overHtml(p) {
+  if (p.over == null) return '';
+  const cl = p.exch === 'MCX' ? 'at the close' : 'by 3:15 PM', old = p.sells === 'today';
+  const t = !p.over ? (p.hold_ok ? 'Sells today ' + (p.exch === 'MCX' ? 'at the close' : 'at 3:15 PM') : '') : p.over === 'BTST' ? (old ? 'Held overnight, sells today ' + cl : 'Held overnight, sells next trading day ' + cl) : 'Held overnight, positional trade';
+  return t ? `<div class="over">${t}</div>` : '';
 }
 function posRow(p, open, manual) {
   const chg = p.mark != null ? (p.mark - p.entry_px) / p.entry_px * 100 : 0;
   return `<div class="row" data-id="${p.id}">
-    <div class="r1"><span class="sym">${esc(name(p))}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
+    <div class="r1"><span class="sym">${esc(name(p))}${p.over ? `<span class="badge mn">${p.over === 'BTST' ? 'BTST' : 'Positional'}</span>` : ''}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
     <div class="r2 num"><span>${open ? `Qty ${p.qty} · Avg ${px(p.entry_px)}` : `${esc(p.exit_reason || '')} · ${tIST(p.exit_time)}`}</span>
       ${open ? `<span>LTP <span class="ltp" data-f="ltp">${px(p.mark)}</span> <span data-f="chg" class="${cls(chg)}">${pct(chg)}</span></span>` : `<span>${px(p.entry_px)} → ${px(p.exit_px)}</span>`}</div>
-    ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}${open && manual ? actsHtml(p) : ''}
+    ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}${open ? overHtml(p) : ''}${open && manual ? actsHtml(p) : ''}
   </div>`;
 }
 /* manual exits: every button needs a second tap within 3 s, so a stray tap can't sell anything */
-const XTXT = { lot: 'Exit 1 lot', cost: 'SL to cost', all: 'Exit all' };
+const XTXT = { lot: 'Exit 1 lot', cost: 'SL to cost', all: 'Exit all', btst: 'Hold as BTST', intraday: 'Change back to intraday' };
 function armText(k, p) {
   if (k === 'cost' && p && p.mark != null && p.mark <= p.entry_px * 1.002) return 'Below cost: tap to sell';
+  if (k === 'btst') return 'Tap again to hold overnight';
+  if (k === 'intraday') return 'Tap again to sell today';
   return k === 'all' ? 'Tap to sell all' : k === 'lot' ? 'Tap to sell 1 lot' : 'Tap to confirm';
 }
 function bindActs(root, d) {
@@ -427,10 +440,17 @@ function bindActs(root, d) {
       return;
     }
     clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'Sending…';
-    try { await api('/exit', 'POST', { rule: d.rule, id, kind: k }); toast(k === 'cost' ? 'Stop moved to cost' : 'Selling…'); }
+    try { await api('/exit', 'POST', { rule: d.rule, id, kind: k }); toast(k === 'cost' ? 'Stop moved to cost' : k === 'btst' ? 'Held overnight as BTST' : k === 'intraday' ? 'Intraday again' : 'Selling…'); }
     catch (e) { toast(e.message); }
     setTimeout(() => { if (b.isConnected) b.textContent = XTXT[k]; }, 1500);
   });
+  const dl = root.querySelector('#dayLock');
+  if (dl) dl.onclick = async () => {
+    if (dl.dataset.id) return unlockSheet(+dl.dataset.id, nmOf(d.rule));
+    if (!dl.classList.contains('arm')) { dl.classList.add('arm'); dl.textContent = 'Tap again to lock this account'; clearTimeout(dl._t); dl._t = setTimeout(() => { dl.classList.remove('arm'); dl.textContent = 'No more trades today'; }, 3000); return; }
+    clearTimeout(dl._t); dl.classList.remove('arm'); dl.textContent = 'Locking…';
+    try { await api('/day_lock', 'POST', { rule: d.rule }); toast('No more trades today'); lastPos = null; render(true); } catch (e) { toast(e.message); dl.textContent = 'No more trades today'; }
+  };
   const xa = root.querySelector('#exitAcc');
   if (xa) xa.onclick = async () => {
     if (!xa.classList.contains('arm')) { xa.classList.add('arm'); xa.textContent = 'Tap again to sell every open position'; clearTimeout(xa._t); xa._t = setTimeout(() => { xa.classList.remove('arm'); xa.textContent = 'Exit everything in this account'; }, 3000); return; }
@@ -485,17 +505,20 @@ function applyPos(d, first) {
   const shape = x => [x.rule, x.open.map(p => p.id).join(), x.closed_today.length, x.locks.map(l => l.id).join()].join('|');
   const manual = !!(d.acct && !d.acct.locked);
   const sameShape = prev && !first && shape(prev) === shape(d) && !!(prev.acct && !prev.acct.locked) === manual &&
-    prev.open.map(p => p.lots).join() === d.open.map(p => p.lots).join();
+    prev.open.map(p => [p.lots, p.over, p.hold_ok].join('/')).join() === d.open.map(p => [p.lots, p.over, p.hold_ok].join('/')).join();
   if (!sameShape) {
     const bv = d.open.concat(d.closed_today).reduce((a, p) => a + (p.buy_value || 0), 0);
     const killOn = d.locks.some(l => l.kind === 'kill');
+    const dayL = d.locks.find(l => l.kind === 'user_day' && l.scope === d.rule);
+    const dayB = !manual || !d.acct.day_lock ? '' : dayL ? `<button class="estop dayl set" id="dayLock" data-id="${dayL.id}">Locked for today · unlock with PIN</button><div class="over">No new trades in this account. Unlocks by itself at ${tIST(dayL.until)}, ${dIST(dayL.until)}</div>`
+      : '<button class="estop dayl" id="dayLock">No more trades today</button>';
     V.innerHTML = `<div class="fade">
-      ${d.locks.map(lockBanner).join('')}
+      ${d.locks.filter(l => !(dayB && l === dayL)).map(lockBanner).join('')}
       <div class="hero"><div class="cap">Today's P&amp;L · ${esc(nmOf(d.rule))}${d.acct && d.acct.locked ? '<span class="badge lk">Test · locked</span>' : d.acct && d.acct.test ? '<span class="badge lk">Test · unlocked</span>' : d.acct && d.acct.manual ? '<span class="badge mn">Your account</span>' : ''}</div>
         <div class="big num ${cls(d.day_pnl)}" id="hDay">${signed(d.day_pnl)}</div>
         <div class="pct num ${cls(d.day_pnl)}" id="hPct">${bv ? pct(d.day_pnl / bv * 100) : '0.00%'}</div>
         <div class="split"><div><span>Unrealised</span><b class="num ${cls(d.unrealised)}" id="hU">${signed(d.unrealised)}</b></div>
-        <div><span>Realised</span><b class="num ${cls(d.realised_today)}" id="hR">${signed(d.realised_today)}</b></div></div></div>
+        <div><span>Realised</span><b class="num ${cls(d.realised_today)}" id="hR">${signed(d.realised_today)}</b></div></div>${dayB}</div>
       <div class="sec"><span>Open (${d.open.length})</span><span>Live P&amp;L</span></div>
       <div class="list" id="openList">${d.open.length ? d.open.map(p => posRow(p, true, manual)).join('') : '<div class="empty"><b>No open positions</b>New trades from your channels open here automatically.</div>'}</div>
       ${manual && d.open.length ? '<button class="estop" id="exitAcc" style="margin:-12px 0 24px;font-size:15px;padding:12px">Exit everything in this account</button>' : ''}
@@ -1278,7 +1301,7 @@ async function openLive(view) {
     ${S && S._pin_set ? '<input class="f" id="cApp" placeholder="App PIN" type="password" inputmode="numeric">' : ''}
     <div id="cErr" style="color:#ff3b30;font-size:13px"></div></div></div>
     <button class="btn plain" id="cSave">Save and connect</button>
-    <div class="note">The API key must have static IP 35.253.225.194 registered on smartapi.angelbroking.com. Ready = funds show above.</div>`;
+    <div class="note">The API key must have static IP 35.200.129.146 registered on smartapi.angelbroking.com. Ready = funds show above.</div>`;
   showSheet(h, 'live');
   $('#cSave').onclick = async () => {
     try { await api('/live/creds', 'POST', { api_key: $('#cApi').value, client_id: $('#cCli').value, pin: $('#cPin').value, totp_secret: $('#cTotp').value, app_pin: $('#cApp') ? $('#cApp').value : '' });
