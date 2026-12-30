@@ -130,6 +130,7 @@ svg.spark { display:block; width:100%; height:120px; }
 .cal .d i { font-style:normal; font-weight:600; font-size:11px; letter-spacing:-.02em; text-align:right; }
 .cal .d.today { box-shadow:inset 0 0 0 2px var(--blue); }
 .cal .d.off { opacity:.45; }
+.cal .d.old { opacity:.5; }
 .legend2 { display:flex; justify-content:center; gap:16px; font-size:12px; color:var(--label2); margin:10px 0 18px; }
 .legend2 i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:5px; }
 @keyframes fade { from{opacity:.4} to{opacity:1} }
@@ -826,7 +827,7 @@ const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0
 const kfmt = v => { const a = Math.abs(v); return (v > 0 ? '+' : v < 0 ? '−' : '') + (a >= 100000 ? (a / 100000).toFixed(1) + 'L' : a >= 1000 ? (a / 1000).toFixed(1) + 'k' : Math.round(a)); };
 function renderCal(c) {
   const x = c.rules.find(r => r.rule === rule) || c.rules[0]; if (!x) { V.innerHTML = anaTabs(); bindAnaTabs(); return; }
-  const byDay = x.stats.by_day || {}, today = istToday();
+  const now = x.stats.by_day || {}, byDay = x.cal || now, today = istToday();   // F69: x.cal has all days, now only those since the last rule change
   const months = [...new Set(Object.keys(byDay).map(d => d.slice(0, 7)).concat([today.slice(0, 7)]))].sort();
   if (!calMonth || !months.includes(calMonth)) calMonth = today.slice(0, 7);
   const [Y, M] = calMonth.split('-').map(Number);
@@ -834,22 +835,23 @@ function renderCal(c) {
   const inMonth = Object.entries(byDay).filter(([d]) => d.startsWith(calMonth));
   const max = Math.max(1, ...inMonth.map(([, v]) => Math.abs(v)));
   const total = inMonth.reduce((a, [, v]) => a + v, 0), up = inMonth.filter(([, v]) => v > 0).length, dn = inMonth.filter(([, v]) => v < 0).length;
+  const old = inMonth.filter(([d]) => !(d in now)), sinceT = Object.entries(now).filter(([d]) => d.startsWith(calMonth)).reduce((a, [, v]) => a + v, 0);
   const best = inMonth.slice().sort((a, b) => b[1] - a[1])[0], worst = inMonth.slice().sort((a, b) => a[1] - b[1])[0];
   let cells = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<div class="wd">${w}</div>`).join('') + '<div class="d x"></div>'.repeat(lead);
   for (let d = 1; d <= nDays; d++) {
     const key = `${calMonth}-${String(d).padStart(2, '0')}`, v = byDay[key], wk = (lead + d - 1) % 7 >= 5;
     const a = v ? (0.18 + 0.62 * Math.abs(v) / max).toFixed(2) : 0;
     const bg = v > 0 ? `background:rgba(52,199,89,${a})` : v < 0 ? `background:rgba(255,59,48,${a})` : '';
-    cells += `<div class="d ${key === today ? 'today' : ''} ${wk && !v ? 'off' : ''}" ${v != null ? `data-day="${key}"` : ''} style="${bg}"><span>${d}</span>${v != null ? `<i>${kfmt(v)}</i>` : ''}</div>`;
+    cells += `<div class="d ${key === today ? 'today' : ''} ${wk && !v ? 'off' : ''} ${v != null && !(key in now) ? 'old' : ''}" ${v != null ? `data-day="${key}"` : ''} style="${bg}"><span>${d}</span>${v != null ? `<i>${kfmt(v)}</i>` : ''}</div>`;
   }
   const mName = new Date(Date.UTC(Y, M - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const i = months.indexOf(calMonth);
   V.innerHTML = `<div class="fade">${anaTabs()}
     <div class="hero" style="padding:14px 16px"><div class="calhd"><button id="calPrev" ${i <= 0 ? 'disabled' : ''}>‹</button><b>${esc(mName)}</b><button id="calNext" ${i >= months.length - 1 ? 'disabled' : ''}>›</button></div>
       <div class="cal num">${cells}</div>
-      <div class="legend2"><span><i style="background:rgba(52,199,89,.7)"></i>Profit day</span><span><i style="background:rgba(255,59,48,.7)"></i>Loss day</span><span>Tap a day for its trades</span></div>
+      <div class="legend2"><span><i style="background:rgba(52,199,89,.7)"></i>Profit day</span><span><i style="background:rgba(255,59,48,.7)"></i>Loss day</span><span>Tap a day for its trades</span></div>${old.length ? `<div class="over" style="margin:0 0 12px">Rules changed on ${esc(dIST(x.since))}. Lighter days are from the old rules.</div>` : ''}
       <div class="split" style="margin-top:0"><div><span>Month P&amp;L · ${esc(nmOf(x.rule))}</span><b class="num ${cls(total)}">${signed(total, 0)}</b></div><div><span>Profit / loss days</span><b class="num">${up} / ${dn}</b></div></div></div>
-    ${inMonth.length ? `<div class="list"><div class="kv"><span>Best day</span><b class="num up">${esc(dIST(best[0] + 'T06:00:00'))} · ${signed(best[1], 0)}</b></div>
+    ${inMonth.length ? `<div class="list">${old.length ? `<div class="kv"><span>Since the rule change</span><b class="num ${cls(sinceT)}">${signed(sinceT, 0)}</b></div>` : ''}<div class="kv"><span>Best day</span><b class="num up">${esc(dIST(best[0] + 'T06:00:00'))} · ${signed(best[1], 0)}</b></div>
       <div class="kv"><span>Worst day</span><b class="num ${cls(worst[1])}">${esc(dIST(worst[0] + 'T06:00:00'))} · ${signed(worst[1], 0)}</b></div>
       <div class="kv"><span>Average per trading day</span><b class="num ${cls(total)}">${signed(total / inMonth.length, 0)}</b></div></div>` : `<div class="list"><div class="empty">No closed trades in ${esc(mName)} for ${esc(nmOf(x.rule))}.</div></div>`}
     <div class="note">Each day is the net P&amp;L of trades closed that day, after all charges.</div></div>`;
