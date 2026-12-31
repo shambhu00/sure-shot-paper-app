@@ -56,6 +56,7 @@ h1 { font-size:34px; font-weight:700; letter-spacing:-.025em; margin:2px 0 10px;
 .row + .row::before { content:''; position:absolute; left:16px; right:0; top:0; border-top:.5px solid var(--sep); }
 .row:active { background:var(--fill); }
 .r1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.symb { display:flex; align-items:baseline; min-width:0; } .symb .badge { flex:none; }
 .sym { font-size:16px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pl { font-size:16px; font-weight:600; white-space:nowrap; }
 .r2 { display:flex; justify-content:space-between; margin-top:3px; font-size:13px; color:var(--label2); }
@@ -404,46 +405,79 @@ function rangeBar(p) {
     <div class="rlab num"><span>SL ${px(p.stop)}${p.stop_pct != null ? ` (${p.stop_pct >= 0 ? '+' : '−'}${Math.abs(p.stop_pct).toFixed(0)}%)` : ''}</span><span>${p.target ? (p.target_note || 'Target') + ' ' + px(p.target) : 'High ' + px(p.hi)}</span></div>`;
 }
 function actsHtml(p) {
-  return `<div class="acts" data-acts="${p.id}">${(p.lots || 1) > 1 ? `<button data-x="lot">Exit 1 lot</button>` : ''}<button data-x="cost">SL to cost</button><button data-x="all" class="red">Exit all</button></div>${p.hold_ok ? `<div class="acts two" data-acts="${p.id}"><button data-x="${p.hold ? 'intraday' : 'btst'}">${p.hold ? 'Change back to intraday' : 'Hold as BTST'}</button></div>` : ''}`;
+  return `<div class="acts" data-acts="${p.id}">${(p.lots || 1) > 1 ? `<button data-x="lot">Exit 1 lot</button>` : ''}<button data-x="cost">SL to cost</button><button data-x="all" class="red">Exit all</button></div>${row2(p)}`;
+}
+/* F80: Change SL and Hold as Positional; an older server knows only BTST */
+function row2(p) {
+  const b = [];
+  if (p.sl_ok) b.push(['sl', 'Change SL']);
+  if (p.pos_ok) b.push(['pos', 'Hold as Positional']);
+  else if (p.back_ok) b.push(['back', (p.mode || '').toUpperCase() === 'BTST' ? 'Change back to BTST' : 'Change back to intraday']);
+  else if (p.pos_ok == null && p.hold_ok) b.push(p.hold ? ['intraday', 'Change back to intraday'] : ['btst', 'Hold as BTST']);
+  return b.length ? `<div class="acts two" data-acts="${p.id}">${b.map(([k, t]) => `<button data-x="${k}">${t}</button>`).join('')}</div>` : '';
 }
 /* F68: when a trade is sold at the latest. p.over is empty on an older server that does not know BTST */
 function overHtml(p) {
   if (p.over == null) return '';
   const cl = p.exch === 'MCX' ? 'at the close' : 'by 3:15 PM', old = p.sells === 'today';
-  const t = !p.over ? (p.hold_ok ? 'Sells today ' + (p.exch === 'MCX' ? 'at the close' : 'at 3:15 PM') : '') : p.over === 'BTST' ? (old ? 'Held overnight, sells today ' + cl : 'Held overnight, sells next trading day ' + cl) : 'Held overnight, positional trade';
+  const t = !p.over ? (p.hold_ok ? 'Sells today ' + (p.exch === 'MCX' ? 'at the close' : 'at 3:15 PM') : '') : p.over === 'BTST' ? (old ? 'Held overnight, sells today ' + cl : 'Held overnight, sells next trading day ' + cl) : p.pos_ok == null ? 'Held overnight, positional trade' : `Held till expiry${expTxt(p) ? ' ' + expTxt(p) : ''}${p.hold === 'POS' ? ', you exit' : ''}`;
   return t ? `<div class="over">${t}</div>` : '';
+}
+function expTxt(p) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(p.expiry || ''); return m ? `${+m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m[2] - 1]}` : ''; }
+function slSheet(p, r) {
+  const cur = p.mark || p.entry_px, pc = [10, 20, 30].map(n => [n, Math.round(cur * (1 - n / 100) * 20) / 20]);
+  showSheet(`<div style="padding:0 4px 14px"><div style="font-size:22px;font-weight:700">Change SL</div>
+      <div class="mu" style="font-size:14px;margin-top:4px">${esc(name(p))}</div>
+      <div class="mu num" style="font-size:14px;margin-top:4px">Price now ${px(cur)} · Avg ${px(p.entry_px)} · SL now ${px(p.stop)}</div></div>
+    <input class="pin num" id="slIn" style="letter-spacing:0" type="text" inputmode="decimal" maxlength="9" autocomplete="off" value="${p.stop ? (+p.stop).toFixed(2) : ''}">
+    <div class="acts two" id="slPc" style="margin:-8px 0 12px">${pc.map(([n, v]) => `<button data-v="${v.toFixed(2)}">${n}% below</button>`).join('')}</div>
+    <div class="note" id="slInfo" style="margin:0 4px 12px"></div><div class="note err" id="slErr" style="margin:0 4px 12px"></div>
+    <button class="btn" id="slDo">Save SL</button><button class="btn plain" onclick="closeSheet()">Cancel</button>`, 'sl');
+  const i = $('#slIn'), info = () => {
+    const v = parseFloat(i.value.replace(',', '.')); $('#slErr').textContent = '';
+    $('#slInfo').textContent = v > 0 ? `If the SL is hit: about ${signed((v - p.entry_px) * p.qty, 0)} before charges. The SL stays there until you change it.` : '';
+  };
+  i.oninput = info; info(); setTimeout(() => { i.focus(); i.select(); }, 300);
+  $('#slPc').querySelectorAll('button').forEach(b => b.onclick = () => { i.value = b.dataset.v; info(); });
+  $('#slDo').onclick = async () => {
+    try { await api('/exit', 'POST', { rule: r, id: p.id, kind: 'sl', price: i.value.replace(',', '.') }); closeSheet(); toast('SL changed'); setTimeout(() => { lastPos = null; render(true); }, 1500); }
+    catch (e) { $('#slErr').textContent = e.message; i.focus(); }
+  };
 }
 function posRow(p, open, manual) {
   const chg = p.mark != null ? (p.mark - p.entry_px) / p.entry_px * 100 : 0;
   return `<div class="row" data-id="${p.id}">
-    <div class="r1"><span class="sym">${esc(name(p))}${p.over ? `<span class="badge mn">${p.over === 'BTST' ? 'BTST' : 'Positional'}</span>` : ''}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
+    <div class="r1"><span class="symb"><span class="sym">${esc(name(p))}</span>${p.over ? `<span class="badge mn">${p.over === 'BTST' ? 'BTST' : 'Positional'}</span>` : ''}</span><span class="pl num ${cls(p.pnl)}" data-f="pl">${signed(p.pnl)}</span></div>
     <div class="r2 num"><span>${open ? `Qty ${p.qty} · Avg ${px(p.entry_px)}` : `${esc(p.exit_reason || '')} · ${tIST(p.exit_time)}`}</span>
       ${open ? `<span>LTP <span class="ltp" data-f="ltp">${px(p.mark)}</span> <span data-f="chg" class="${cls(chg)}">${pct(chg)}</span></span>` : `<span>${px(p.entry_px)} → ${px(p.exit_px)}</span>`}</div>
     ${open ? `<div data-f="rng">${rangeBar(p)}</div>` : ''}${open ? overHtml(p) : ''}${open && manual ? actsHtml(p) : ''}
   </div>`;
 }
 /* manual exits: every button needs a second tap within 3 s, so a stray tap can't sell anything */
-const XTXT = { lot: 'Exit 1 lot', cost: 'SL to cost', all: 'Exit all', btst: 'Hold as BTST', intraday: 'Change back to intraday' };
+const XTXT = { lot: 'Exit 1 lot', cost: 'SL to cost', all: 'Exit all', btst: 'Hold as BTST', intraday: 'Change back to intraday', pos: 'Hold as Positional', back: 'Change back', sl: 'Change SL' };
 function armText(k, p) {
   if (k === 'cost' && p && p.mark != null && p.mark <= p.entry_px * 1.002) return 'Below cost: tap to sell';
   if (k === 'btst') return 'Tap again to hold overnight';
-  if (k === 'intraday') return 'Tap again to sell today';
+  if (k === 'pos') return 'Tap again to hold';
+  if (k === 'intraday' || k === 'back') return 'Tap again to confirm';
   return k === 'all' ? 'Tap to sell all' : k === 'lot' ? 'Tap to sell 1 lot' : 'Tap to confirm';
 }
 function bindActs(root, d) {
   root.querySelectorAll('[data-acts] button').forEach(b => b.onclick = async ev => {
     ev.stopPropagation();
     const id = +b.closest('[data-acts]').dataset.acts, k = b.dataset.x, p = (lastPos || d).open.find(x => x.id === id);
+    if (k === 'sl') { if (p) slSheet(p, d.rule); return; }
+    if (!b.dataset.t) b.dataset.t = b.textContent;
     if (!b.classList.contains('arm')) {
-      root.querySelectorAll('[data-acts] button.arm').forEach(x => { x.classList.remove('arm'); x.textContent = XTXT[x.dataset.x]; });
+      root.querySelectorAll('[data-acts] button.arm').forEach(x => { x.classList.remove('arm'); x.textContent = x.dataset.t || XTXT[x.dataset.x]; });
       b.classList.add('arm'); b.textContent = armText(k, p);
-      clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = XTXT[k]; }, 3000);
+      clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('arm'); b.textContent = b.dataset.t || XTXT[k]; }, 3000);
       return;
     }
     clearTimeout(b._t); b.classList.remove('arm'); b.textContent = 'Sending…';
-    try { await api('/exit', 'POST', { rule: d.rule, id, kind: k }); toast(k === 'cost' ? 'Stop moved to cost' : k === 'btst' ? 'Held overnight as BTST' : k === 'intraday' ? 'Intraday again' : 'Selling…'); }
+    try { await api('/exit', 'POST', { rule: d.rule, id, kind: k }); toast(k === 'cost' ? 'Stop moved to cost' : k === 'pos' ? 'Held as positional' : k === 'back' ? 'Changed back' : k === 'btst' ? 'Held overnight as BTST' : k === 'intraday' ? 'Intraday again' : 'Selling…'); }
     catch (e) { toast(e.message); }
-    setTimeout(() => { if (b.isConnected) b.textContent = XTXT[k]; }, 1500);
+    setTimeout(() => { if (b.isConnected) b.textContent = b.dataset.t || XTXT[k]; }, 1500);
   });
   const dl = root.querySelector('#dayLock');
   if (dl) dl.onclick = async () => {
@@ -506,7 +540,7 @@ function applyPos(d, first) {
   const shape = x => [x.rule, x.open.map(p => p.id).join(), x.closed_today.length, x.locks.map(l => l.id).join()].join('|');
   const manual = !!(d.acct && !d.acct.locked);
   const sameShape = prev && !first && shape(prev) === shape(d) && !!(prev.acct && !prev.acct.locked) === manual &&
-    prev.open.map(p => [p.lots, p.over, p.hold_ok].join('/')).join() === d.open.map(p => [p.lots, p.over, p.hold_ok].join('/')).join();
+    prev.open.map(p => [p.lots, p.over, p.hold_ok, p.pos_ok, p.back_ok, p.sl_ok].join('/')).join() === d.open.map(p => [p.lots, p.over, p.hold_ok, p.pos_ok, p.back_ok, p.sl_ok].join('/')).join();
   if (!sameShape) {
     const bv = d.open.concat(d.closed_today).reduce((a, p) => a + (p.buy_value || 0), 0);
     const killOn = d.locks.some(l => l.kind === 'kill');
